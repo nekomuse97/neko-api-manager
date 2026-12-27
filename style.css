@@ -172,3 +172,14 @@
 #neko-api-root .neko-pressing{filter:brightness(1.4);transform:translateY(1px)}
 #neko-api-root .neko-valid.ok{color:#a6e3a1;text-shadow:0 0 6px #a6e3a1}
 #neko-api-root [data-native-slot] select,#neko-api-root [data-native-slot] input{width:100%;margin:4px 0}
+
+/* .14 糖果色压过主题按钮底色，选中更亮 */
+#neko-api-root button.neko-tab:nth-child(7n+1){background-color:rgba(243,139,168,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+2){background-color:rgba(250,179,135,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+3){background-color:rgba(249,226,175,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+4){background-color:rgba(166,227,161,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+5){background-color:rgba(137,220,235,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+6){background-color:rgba(137,180,250,.45)!important}
+#neko-api-root button.neko-tab:nth-child(7n+7){background-color:rgba(203,166,247,.45)!important}
+#neko-api-root button.neko-tab.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 0 10px rgba(255,210,130,.35)}
+#neko-api-root .neko-native-label{margin:8px 0 2px;opacity:.85;font-size:.9em}

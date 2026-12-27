@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.13';
+export const ACM_VERSION = '2.0.0-neko.14';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -365,12 +365,36 @@ function adoptNative(root) {
     for (const [slot, sels] of Object.entries(NATIVE_ADOPT)) {
         const box = root.querySelector(`[data-native-slot="${slot}"]`);
         if (!box) continue;
+        const labels = { '#chat_completion_source': '聊天补全来源', '#custom_api_url_text': '地址', '#api_key_custom': '密钥', '#custom_model_id': '模型 ID', '#model_custom_select': '可用模型' };
         for (const sel of sels) {
             const el = document.querySelector(sel);
-            if (el && !box.contains(el)) { el.dataset.nativeAdopted = '1'; el.style.display = ''; box.appendChild(el); }
+            if (el && !box.contains(el)) {
+                el.dataset.nativeAdopted = '1'; el.style.display = '';
+                if (labels[sel]) { const lab = document.createElement('div'); lab.className = 'neko-native-label'; lab.textContent = labels[sel]; box.appendChild(lab); }
+                box.appendChild(el);
+            }
         }
         if (!box.children.length) box.innerHTML = '<div class="neko-empty">原生字段未加载，稍后重开此标签</div>';
     }
+}
+let nativeMode = false;
+let nativeObserver = null;
+function hideNative(root) {
+    if (nativeMode || !root) return;
+    const drawer = root.closest('#rm_api_block');
+    let node = root;
+    while (node && node !== drawer && node.parentElement) {
+        for (const sib of node.parentElement.children) {
+            if (sib !== node && !sib.contains(root)) {
+                if (sib.dataset.nekoHidden === undefined) sib.dataset.nekoPrevDisplay = sib.style.display || '';
+                sib.dataset.nekoHidden = '1'; sib.style.display = 'none';
+            }
+        }
+        node = node.parentElement;
+    }
+}
+function showNative(root) {
+    document.querySelectorAll('[data-neko-hidden]').forEach(el => { el.style.display = el.dataset.nekoPrevDisplay || ''; });
 }
 function render() {
     const root = document.querySelector('#neko-api-root');
@@ -405,6 +429,7 @@ function render() {
     ])}
     `;
     adoptNative(root);
+    hideNative(root);
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
         const [big, tab] = b.dataset.bigtabs.split(':'); s.moduleOpen['tab:' + big] = tab; save(); render();
     });
@@ -413,12 +438,10 @@ function render() {
     });
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { selectedSchemeId = b.dataset.tab; render(); });
     root.querySelector('[data-act="native-toggle"]').onclick = e => {
-        const native = document.querySelector('#connection_profiles')?.closest('.flex-container');
-        const show = native && native.style.display === 'none';
-        if (native) native.style.display = show ? '' : 'none';
-        document.querySelectorAll('[data-neko-hidden]').forEach(el => el.style.display = show ? '' : 'none');
-        root.querySelectorAll('.neko-big').forEach(el => el.style.display = show ? 'none' : '');
-        e.target.textContent = show ? '咱的' : '原生';
+        nativeMode = !nativeMode;
+        if (nativeMode) showNative(root); else hideNative(root);
+        root.querySelectorAll('.neko-big').forEach(el => el.style.display = nativeMode ? 'none' : '');
+        e.target.textContent = nativeMode ? '咱的' : '原生';
     };
     const syncConn = () => {
         const st = root.querySelector('[data-conn-status]'); if (!st) return;
@@ -438,10 +461,23 @@ function render() {
         const native = document.querySelector('#auto_connect') || document.querySelector('[id*="auto_connect"]');
         if (native && native.checked !== e.target.checked) native.click();
     });
-    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', async e => { e.target.textContent='拉新中…'; try { const r=await fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}); const m=await r.json(); e.target.textContent='v'+ACM_VERSION+' 更新'; const nb=root.querySelector('[data-act="newver"]'); if(m.version!==ACM_VERSION&&nb){nb.style.display='';nb.textContent='NEW! '+m.version;} toastr.info(m.version===ACM_VERSION?'已是最新，不刷新':'有新版 '+m.version+'，点 NEW! 拉仓库，不刷新','neko API'); } catch { e.target.textContent='v'+ACM_VERSION+' 更新'; toastr.warning('拉新失败，不刷新','neko API'); } });
-    root.querySelector('[data-act="newver"]')?.addEventListener('click', () => root.querySelector('[data-act="hotupdate"]')?.click());
-    // 开页后台查一次新版，有新版亮 NEW!（只拉 manifest，不刷新）
-    fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(m=>{const nb=root.querySelector('[data-act="newver"]'); if(nb&&m.version!==ACM_VERSION){nb.style.display='';nb.textContent='NEW! '+m.version;}}).catch(()=>{});
+    const doHot = async e => {
+        const btn = e.currentTarget; btn.disabled = true; btn.textContent = '拉新中…';
+        try {
+            if (typeof globalThis.__ACM_HOT_UPDATE__ !== 'function') throw new Error('热更壳未加载，扩展页更新一次后即可原地变身');
+            await globalThis.__ACM_HOT_UPDATE__(); // 拉仓库 app.js+style.css 原地重渲染，不刷新网页
+        } catch (err) {
+            toastr.error('更新失败（' + err.message + '），旧版继续用，不刷新', 'neko API', { timeOut: 10000 });
+            btn.disabled = false; btn.textContent = 'v' + ACM_VERSION + ' 更新';
+        }
+    };
+    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', doHot);
+    root.querySelector('[data-act="newver"]')?.addEventListener('click', doHot);
+    if (!globalThis.__ACM_NEWCHECKED__) {
+        globalThis.__ACM_NEWCHECKED__ = true;
+        fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t=' + Date.now(), { cache: 'no-store' })
+            .then(r => r.json()).then(m => { const nb = document.querySelector('#neko-api-root [data-act="newver"]'); if (nb && m.version !== ACM_VERSION) { nb.style.display = ''; nb.textContent = 'NEW! ' + m.version; } }).catch(() => {});
+    }
     root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
@@ -553,20 +589,13 @@ export async function mount() {
         const root = document.createElement('div');
         root.id = 'neko-api-root';
         row.after(root);
-        row.style.display = 'none'; // 原生选择框退后，「原生」按钮可唤回
-        // 夺舍整页：root 后面的原生字段区全藏，「原生」按钮唤回
-        // 藏 root 所在抽屉内其余原生区（不同层级也藏）
-        const drawer = root.closest('#rm_api_block') || root.parentElement;
-        if (drawer) [...drawer.children].forEach(el => {
-            if (el === root || el.contains(root)) return;
-            el.dataset.nekoHidden = '1'; el.style.display = 'none';
-        });
-        ['#chat_completion_source','#custom_api_url_text','#api_key_custom'].forEach(sel => {
-            let el = document.querySelector(sel);
-            while (el && el.parentElement && !el.parentElement.contains(root)) el = el.parentElement;
-            if (el && el !== root && !el.contains(root)) { el.dataset.nekoHidden = '1'; el.style.display = 'none'; }
-        });
-        render();
+        row.dataset.nekoHidden = '1'; row.dataset.nekoPrevDisplay = row.style.display || ''; row.style.display = 'none';
+        render(); // render 内 hideNative 沿祖先链藏全部原生兄弟区
+        const drawer = root.closest('#rm_api_block');
+        if (drawer && !nativeObserver) {
+            nativeObserver = new MutationObserver(() => { if (!nativeMode) hideNative(document.querySelector('#neko-api-root')); });
+            nativeObserver.observe(drawer, { attributes: true, attributeFilter: ['style'], subtree: true });
+        }
         return true;
     };
     if (!tryMount()) {
@@ -575,15 +604,18 @@ export async function mount() {
         setTimeout(() => obs.disconnect(), 30000);
     }
     // 模型下拉夺舍：点开换分类面板，点面板不回主页（stopPropagation 在面板内）
-    document.addEventListener('mousedown', e => {
-        const sel = e.target.closest?.('#model_custom_select, select[id^="model_"]');
-        if (sel && openModelPanel(sel)) e.preventDefault();
-    }, true);
+    document.addEventListener('mousedown', modelMouseDown, true);
+}
+function modelMouseDown(e) {
+    const sel = e.target.closest?.('#model_custom_select, select[id^="model_"]');
+    if (sel && openModelPanel(sel)) e.preventDefault();
 }
 export function unmount() {
     mounted = false;
+    parkNative(); // 原生字段寄存，防随 root 删除，新版 mount 再领回
+    nativeObserver?.disconnect(); nativeObserver = null;
+    document.removeEventListener('mousedown', modelMouseDown, true);
     document.querySelector('#neko-api-root')?.remove();
     document.querySelector('#neko-model-panel')?.remove();
-    const row = document.querySelector('#connection_profiles')?.closest('.flex-container');
-    if (row) row.style.display = '';
+    showNative(null);
 }
