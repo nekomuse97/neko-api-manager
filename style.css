@@ -104,3 +104,12 @@
 .neko-folder-body{margin-left:0;margin-right:0}
 .neko-now{color:inherit;text-shadow:0 0 6px currentColor,0 0 14px rgba(255,210,130,.8);border:1px solid rgba(255,210,130,.7);border-radius:999px;padding:1px 8px;box-shadow:0 0 10px rgba(255,210,130,.45)}
 .neko-card.active{box-shadow:0 0 0 1px rgba(255,210,130,.55),0 0 16px rgba(255,210,130,.35);border-radius:8px;padding:6px}
+/* 真机主题吞字修复：按钮显色写死跟随正文色，不吃主题强调粉 */
+#neko-api-root button,#neko-model-panel button{
+  color:var(--SmartThemeBodyColor,#e8dcc8)!important;
+  background:rgba(0,0,0,.35)!important;
+  border:1px solid var(--SmartThemeBorderColor,#6b5a44)!important;
+  text-shadow:none!important;opacity:1!important;
+}
+#neko-api-root .neko-tab.on{color:var(--SmartThemeBodyColor,#fff)!important;background:var(--neko-bg)!important}
+#neko-api-root select{color:var(--SmartThemeBodyColor,#e8dcc8)!important;background:rgba(0,0,0,.4)!important}
