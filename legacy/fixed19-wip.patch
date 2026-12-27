@@ -1,0 +1,481 @@
+diff --git a/app.js b/app.js
+index a9892ca..0636f2a 100644
+--- a/app.js
++++ b/app.js
+@@ -46,7 +46,7 @@ const SOURCE_SECRET_KEYS = {
+ // 扩展信息
+ const EXTENSION_INFO = {
+     name: 'API配置管理器',
+-    version: '1.3.1-fixed.18',
++    version: '1.3.1-fixed.19',
+     author: 'Lorenzzz-Elio, fixed by nekomuse97',
+     repository: 'https://github.com/nekomuse97/api-config-manager-fixed'
+ };
+@@ -417,10 +417,45 @@ function ensureNativePanel() {
+         <div class="acm-native-foot"><span id="acm-native-model-count"></span><button type="button" class="menu_button acm-native-raw">用原生下拉</button></div>
+     </div>`;
+     document.body.appendChild(panel);
++    // fixed.19 面板点击隔离：面板挂 body 在抽屉外，点击冒泡会被酒馆当点抽屉外
++    // 关闭 API 设置页弹回主页。面板内事件在面板层处理并截停，不冒泡到 document。
++    for (const type of ['mousedown', 'touchstart', 'pointerdown']) {
++        panel.addEventListener(type, e => e.stopPropagation());
++    }
++    panel.addEventListener('click', e => {
++        e.stopPropagation();
++        const t = e.target;
++        if (t === panel) { closeNativePanel(); return; } // 点背景关，回原位
++        if (t.closest('.acm-native-close')) { closeNativePanel(); return; }
++        if (t.closest('.acm-native-raw')) {
++            const sel = acmNativeSelect;
++            closeNativePanel();
++            if (sel) { acmNativeBypass = true; sel.focus(); sel.click(); }
++            return;
++        }
++        const cat = t.closest('.acm-native-cat');
++        if (cat) { acmNativeCat = acmNativeCat === cat.dataset.cat ? 'all' : cat.dataset.cat; renderNativePanel(); return; }
++        const fam = t.closest('.acm-native-family');
++        if (fam) { acmNativeFamily = acmNativeFamily === fam.dataset.family ? '' : fam.dataset.family; renderNativePanel(); return; }
++        const star = t.closest('.acm-native-star');
++        if (star) { setFavModel(star.dataset.model, !getFavModels().includes(star.dataset.model)); renderNativePanel(); return; }
++        const row = t.closest('.acm-native-row');
++        if (row && !t.closest('select,button')) applyNativeModel(row.dataset.model);
++    });
++    panel.addEventListener('change', e => {
++        e.stopPropagation();
++        if (e.target.classList?.contains('acm-native-think')) applyNativeModel(e.target.value);
++    });
++    panel.addEventListener('input', e => {
++        e.stopPropagation();
++        if (e.target.id === 'acm-native-model-search') renderNativePanel();
++    });
+ }
+ function closeNativePanel() {
+     const panel = document.getElementById('acm-native-model-panel');
+     if (panel) panel.hidden = true;
++    // 关闭回原位：焦点回原生下拉，留在 API 设置页不弹主页
++    try { acmNativeSelect?.focus({ preventScroll: true }); } catch (e) {}
+ }
+ function applyNativeModel(model) {
+     if (!acmNativeSelect || !model) return;
+@@ -623,6 +658,37 @@ function setReverseProxyFields(reverseProxy, proxyPassword) {
+     }
+ }
+ 
++// fixed.19：key 身份认值哈希不认名字。渠道名与 key 命名对不上是常态
++// （如渠道写 GG 全名、key 的 label 写 PG），label 任意都不能拦绑。
++async function hashKeyValue(value) {
++    const text = String(value || '');
++    if (!text) return '';
++    try {
++        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
++        return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
++    } catch (e) {
++        // 非安全上下文无 subtle：cyrb53 双哈希兜底，只作本插件内身份比对
++        let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
++        for (let i = 0; i < text.length; i++) {
++            const ch = text.charCodeAt(i);
++            h1 = Math.imul(h1 ^ ch, 2654435761);
++            h2 = Math.imul(h2 ^ ch, 1597334677);
++        }
++        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
++        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
++        return 'fnv' + (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
++    }
++}
++function storedKeyHash(config, keyEntry, secretKey) {
++    return keyEntry?.secretValueHash || config?.secretValueHashes?.[secretKey] || '';
++}
++function recordKeyHash(config, keyEntry, secretKey, hash) {
++    if (!hash) return;
++    if (keyEntry) keyEntry.secretValueHash = hash;
++    if (!config.secretValueHashes || typeof config.secretValueHashes !== 'object') config.secretValueHashes = {};
++    config.secretValueHashes[secretKey] = hash;
++}
++
+ async function setSourceSecretIfProvided(source, configName, value, config, keyEntry) {
+     const normalized = normalizeSource(source);
+     const secretKey = SOURCE_SECRET_KEYS[normalized];
+@@ -634,9 +700,11 @@ async function setSourceSecretIfProvided(source, configName, value, config, keyE
+         await readSecretState();
+     }
+ 
+-    // fixed.18：记住的 secretId 绝不盲信——旧版只验「轮换后激活 id == 记住的 id」，
+-    // id 串到别的渠道（如 GG 的 secretId 实际指向 odyfree 那条）时轮换错条也认账，
+-    // 原生密钥 label 卡在上一站还标当前在用。必须验名或验值：label 对不上且值对不上就弃 id。
++    // fixed.19：身份认 key 值哈希，label 任意（PG/全名/随便）只作显示、绝不拦绑。
++    // 以前（fixed.14 及更早）只认记住的 secretId 轮换、落空按值找；fixed.18 加了
++    // label 验名，渠道名与 key 命名对不上时会误拦。现改：knownId 读值算哈希，
++    // 与目标 key 哈希对得上就轮换；读不到值时，secretId+哈希成对记录过才信。
++    const targetHash = await hashKeyValue(value);
+     const knownId = keyEntry?.secretId ||
+         (config?.secretIds && typeof config.secretIds === 'object' && config.key === value && config.secretIds[secretKey]) ||
+         (normalized === CHAT_COMPLETION_SOURCES.CUSTOM && config?.key === value ? config?.secretId : null);
+@@ -646,19 +714,17 @@ async function setSourceSecretIfProvided(source, configName, value, config, keyE
+ 
+     let id = null;
+     if (knownSecret && rotateSecret) {
+-        const labelOk = String(knownSecret.label || '') === label;
+-        let valueOk = false;
+-        if (!labelOk) {
+-            const v = await findSecret(secretKey, knownId).catch(() => null);
+-            valueOk = !!v && v === value;
+-        }
+-        if (labelOk || valueOk) {
++        const knownValue = await findSecret(secretKey, knownId).catch(() => null);
++        const valueOk = knownValue
++            ? (await hashKeyValue(knownValue)) === targetHash
++            : storedKeyHash(config, keyEntry, secretKey) === targetHash && !!targetHash;
++        if (valueOk) {
+             await rotateSecret(secretKey, knownId);
+             await readSecretState();
+             const act = (secret_state?.[secretKey] || []).find(x => x.active);
+             if (act?.id === knownId) id = knownId;
+-        } else {
+-            // id 串站：清掉残留指向，落到按值找/新写，绝不轮换别人的 key
++        } else if (knownValue) {
++            // 值对不上才是串站：清残留指向，落到按值找/新写，绝不轮换别人的 key
+             if (keyEntry?.secretId === knownId) delete keyEntry.secretId;
+             if (config?.secretId === knownId) delete config.secretId;
+             if (config?.secretIds?.[secretKey] === knownId) delete config.secretIds[secretKey];
+@@ -669,11 +735,11 @@ async function setSourceSecretIfProvided(source, configName, value, config, keyE
+     await readSecretState();
+     const activeNow = (secret_state?.[secretKey] || []).find(x => x.active);
+     if (activeNow?.id !== id) return null; // 没真切过去，交上层报错回滚标记
+-    // 读回验名/验值：激活条 label 不是本渠道且值也对不上 = key 还卡在上一站，不认账
+-    if (String(activeNow.label || '') !== label) {
+-        const v = await findSecret(secretKey, activeNow.id).catch(() => null);
+-        if (!v || v !== value) return null;
+-    }
++    // 读回验值哈希（不验 label）：激活条值对不上 = key 还卡在上一站，不认账；
++    // 值读不到时以激活 id == 目标 id 为准（上面已按哈希/成对记录验过身份）。
++    const activeValue = await findSecret(secretKey, activeNow.id).catch(() => null);
++    if (activeValue && (await hashKeyValue(activeValue)) !== targetHash) return null;
++    recordKeyHash(config, keyEntry, secretKey, targetHash);
+ 
+     if (keyEntry) keyEntry.secretId = id;
+     if (!config.secretIds || typeof config.secretIds !== 'object') {
+@@ -813,18 +879,31 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
+             new Promise(r => setTimeout(() => r(null), 15000)),
+         ]).catch(() => null) : null;
+         if (!targetKey) {
+-            // fixed.18：配置没存明文 key 时旧版直接跳过 key 校验、只切 URL+模型就标当前（key 卡上一站）。
+-            // 只剩 secretId 的配置：label 对得上本渠道才轮换认账，否则报错回滚，绝不假切换。
++            // fixed.19：没存明文 key 时按 secretId+值哈希记录比对，label 任意不拦
++            // （渠道 GG 全名、key label=PG 照样绑）。有哈希记录：读值算哈希对得上才认；
++            // 值读不到但 secretId 与哈希成对记录过，信这对。无哈希记录的旧配置首次
++            // 按 secretId 轮换并把读到的值哈希记下，之后就有据可验。
+             const secretKey0 = SOURCE_SECRET_KEYS[source];
+             const sid0 = keyEntry?.secretId || config?.secretIds?.[secretKey0] || config?.secretId;
+             if (sid0 && rotateSecret) {
+                 await readSecretState();
+                 const entry0 = (secret_state?.[secretKey0] || []).find(s => s?.id === sid0);
+-                if (entry0 && String(entry0.label || '') === `ACM: ${config.name}`) {
+-                    await rotateSecret(secretKey0, sid0);
+-                    await readSecretState();
+-                    const act0 = (secret_state?.[secretKey0] || []).find(x => x.active);
+-                    if (act0?.id === sid0) secretId = sid0;
++                if (entry0) {
++                    const storedHash = storedKeyHash(config, keyEntry, secretKey0);
++                    const v0 = await findSecret(secretKey0, sid0).catch(() => null);
++                    const v0Hash = v0 ? await hashKeyValue(v0) : '';
++                    const identityOk = storedHash
++                        ? (v0Hash ? v0Hash === storedHash : true)
++                        : true; // 旧配置无记录：首次认 secretId，绑后记哈希
++                    if (identityOk) {
++                        await rotateSecret(secretKey0, sid0);
++                        await readSecretState();
++                        const act0 = (secret_state?.[secretKey0] || []).find(x => x.active);
++                        if (act0?.id === sid0) {
++                            secretId = sid0;
++                            if (v0Hash) recordKeyHash(config, keyEntry, secretKey0, v0Hash);
++                        }
++                    }
+                 }
+             }
+         }
+@@ -892,6 +971,7 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
+         else checkConfigHealth(extension_settings[MODULE_NAME].configs.indexOf(config), keyEntry?.value, keyEntry).then(h => {
+             if (h?.status === 'alive') toastr.success(`key ${keyEntry ? keyTail(keyEntry.value) : ''} 检测活`, 'API配置管理器');
+             else if (h?.status === 'dead') toastr.warning(`key 检测疑似死链${h.detail ? '：' + h.detail : ''}`, 'API配置管理器');
++            else if (h?.detail?.includes('待复检')) toastr.info(`key 检测${h.detail}，模型能拉到就不算死`, 'API配置管理器');
+         }).catch(() => {});
+ 
+         // 监听连接状态变化，连接成功后立即设置模型
+@@ -918,7 +998,9 @@ function waitForConnectionAndSetModel(modelName, configName, source) {
+         const hasModels = modelSelect.find('option').length > 1; // 除了默认选项外还有其他选项
+ 
+         if (hasModels) {
+-            // 连接成功，设置模型
++            // 模型列表拉取成功=活，覆盖死链误判；再设置模型
++            const cfg = (extension_settings[MODULE_NAME].configs || []).find(c => c.name === configName);
++            if (cfg) markHealthAlive(cfg, '模型列表已拉取');
+             setPreferredModel(modelName, configName, source);
+             return;
+         }
+@@ -1484,6 +1566,44 @@ function refreshGroupOptions() {
+     syncCurrentGroupLabel();
+ }
+ 
++
++// fixed.19 检测误判修（sir定死链逻辑）：200拉到模型=活覆盖死链；
++// 401/403=key失效死链；429=限流/鸡蛋key失效标冷却；5xx/超时/网络=未知待复检绝不判死。
++function markHealthAlive(config, detail) {
++    if (!config) return;
++    const was = config.health?.status;
++    config.health = { status: 'alive', checkedAt: Date.now(), failStreak: 0, ...(detail ? { detail } : {}) };
++    saveSettingsDebounced();
++    if (was === 'dead') renderConfigList();
++}
++function markHealthFail(config, detail) {
++    // 超时/网络/5xx 绝不判死：带梯子大渠道都能拉到，拉不到多半是网络/代理问题
++    const streak = (config.health?.failStreak || 0) + 1;
++    config.health = { status: 'unknown', checkedAt: Date.now(), detail: `${detail}·待复检`, failStreak: streak };
++    return config.health;
++}
++// 原生模型下拉选项变多 = 模型列表拉取成功，当前渠道直接判活（联动应用/拉模型结果）
++let acmModelListObserver = null;
++function watchNativeModelListAlive() {
++    if (acmModelListObserver) return;
++    const onOptions = () => {
++        const active = extension_settings[MODULE_NAME]?.activeConfig;
++        if (!active?.name) return;
++        const sel = document.querySelector('#model_custom_select');
++        if (!sel || sel.options.length <= 1) return;
++        const config = (extension_settings[MODULE_NAME].configs || [])
++            .find(c => c.name === active.name);
++        if (config && config.health?.status !== 'alive') markHealthAlive(config, '模型列表已拉取');
++    };
++    acmModelListObserver = new MutationObserver(onOptions);
++    const attach = () => {
++        const sel = document.querySelector('#model_custom_select');
++        if (sel) { acmModelListObserver.observe(sel, { childList: true }); onOptions(); }
++        else setTimeout(attach, 2000);
++    };
++    attach();
++}
++
+ // 站点检测：直连 /models，不写 secrets
+ async function checkConfigHealth(index, keyOverride, keyEntry, opts = {}) {
+     const config = extension_settings[MODULE_NAME].configs[index];
+@@ -1513,21 +1633,21 @@ async function checkConfigHealth(index, keyOverride, keyEntry, opts = {}) {
+         const timer = setTimeout(() => ctrl.abort(), 12000);
+         try {
+             const resp = await fetch(modelsUrl, { method: 'GET', headers, cache: 'no-cache', signal: ctrl.signal });
+-            if (resp.ok) config.health = { status: 'alive', checkedAt: Date.now() };
++            if (resp.ok) config.health = { status: 'alive', checkedAt: Date.now(), failStreak: 0 };
+             else {
+                 let bodyText = '';
+                 try { bodyText = await resp.text(); } catch (e) {}
+                 const retryAfter = resp.headers.get('retry-after');
+                 const hours = parseCooldownHours((retryAfter ? `Retry-After: ${retryAfter} ` : '') + bodyText);
+                 if (hours && keyEntry) { startCooldown(keyEntry, hours); toastr.warning(`已从报错解析冷却 ${fmtRemain(hours * 3600e3)}，倒计时开始`, 'API配置管理器'); }
+-                if (resp.status === 401 || resp.status === 403 || resp.status === 429) config.health = { status: 'unknown', checkedAt: Date.now(), detail: `HTTP ${resp.status}${hours ? ' 冷却' + fmtRemain(hours * 3600e3) : ' 密钥/权限'}` };
+-                else config.health = { status: 'dead', checkedAt: Date.now(), detail: `HTTP ${resp.status}` };
++                // 看报错码判：401/403=key失效死链；429=限流/鸡蛋key失效标冷却；其余未知待复检
++                if (resp.status === 401 || resp.status === 403) config.health = { status: 'dead', checkedAt: Date.now(), detail: `HTTP ${resp.status} key失效`, failStreak: 0 };
++                else if (resp.status === 429) config.health = { status: 'unknown', checkedAt: Date.now(), detail: `HTTP 429 限流${hours ? '·冷却' + fmtRemain(hours * 3600e3) : '/鸡蛋key失效'}`, failStreak: 0 };
++                else markHealthFail(config, `HTTP ${resp.status}`);
+             }
+         } catch (e) {
+-            // 超时判死；TypeError 多为跨域拦截，判未知不误杀
+-            config.health = e.name === 'AbortError'
+-                ? { status: 'dead', checkedAt: Date.now(), detail: '超时' }
+-                : { status: 'unknown', checkedAt: Date.now(), detail: '跨域/网络' };
++            // 超时/跨域/网络绝不判死链，只标未知待复检（sir定：看报错码，超时不是死）
++            markHealthFail(config, e.name === 'AbortError' ? '超时' : '跨域/网络');
+         } finally { clearTimeout(timer); }
+     }
+     saveSettingsDebounced();
+@@ -2179,7 +2299,7 @@ function setAcmModule(name, open, save = true) {
+     if (!st.moduleOpen || typeof st.moduleOpen !== 'object') st.moduleOpen = {};
+     st.moduleOpen[name] = !!open;
+     $(`.acm-module-head[data-module="${name}"]`).attr('aria-expanded', open ? 'true' : 'false')
+-        .find('.acm-module-arrow').text(open ? '▾' : '▸');
++        .find('.acm-module-arrow').text(open ? '▲' : '▼');
+     $(`.acm-module-body[data-module-body="${name}"]`).prop('hidden', !open);
+     if (save) saveSettingsDebounced();
+     // 懒渲染：折叠时不渲染重内容，展开才渲染
+@@ -2337,6 +2457,7 @@ function renderConfigList() {
+         const isCollapsed = extension_settings[MODULE_NAME].collapsedGroups[groupName];
+         if (isCollapsed) {
+             groupContent.hide();
++            groupHeader.addClass('acm-collapsed');
+             groupHeader.find('i').removeClass('fa-chevron-down').addClass('fa-chevron-right');
+         }
+     });
+@@ -2449,7 +2570,7 @@ async function createUI() {
+                     </div>
+                     <div class="inline-drawer-content">
+                         <div class="api-config-section acm-module acm-favbar-section">
+-                            <button type="button" class="menu_button acm-module-head" data-module="fav" aria-expanded="false"><span class="acm-module-arrow">▸</span> ★ 收藏渠道 <span id="acm-fav-head-meta" class="acm-module-meta"></span></button>
++                            <button type="button" class="menu_button acm-module-head" data-module="fav" aria-expanded="false"><span class="acm-module-arrow">▼</span> ★ 收藏渠道 <span id="acm-fav-head-meta" class="acm-module-meta"></span></button>
+                             <div class="acm-module-body" data-module-body="fav" hidden>
+                             <input type="text" id="acm-fav-search" class="text_pole" placeholder="搜索收藏渠道/模型（收藏多时用）">
+                             <div id="acm-fav-bar" class="acm-fav-bar" role="tablist" aria-label="收藏渠道标签"></div>
+@@ -2458,7 +2579,7 @@ async function createUI() {
+                             </div>
+                         </div>
+                         <div class="api-config-section acm-module">
+-                            <button type="button" class="menu_button acm-module-head" data-module="new" aria-expanded="false"><span class="acm-module-arrow">▸</span> 1 新建API</button>
++                            <button type="button" class="menu_button acm-module-head" data-module="new" aria-expanded="false"><span class="acm-module-arrow">▼</span> 1 新建API</button>
+                             <div class="acm-module-body" data-module-body="new" hidden>
+                         <div class="api-config-section">
+                             <h4>剪切板暂存</h4>
+@@ -2513,7 +2634,7 @@ async function createUI() {
+                             </div>
+                         </div>
+                         <div class="api-config-section acm-module">
+-                            <button type="button" class="menu_button acm-module-head" data-module="group" aria-expanded="false"><span class="acm-module-arrow">▸</span> 2 分组</button>
++                            <button type="button" class="menu_button acm-module-head" data-module="group" aria-expanded="false"><span class="acm-module-arrow">▼</span> 2 分组</button>
+                             <div class="acm-module-body" data-module-body="group" hidden>
+                         <div class="api-config-section">
+                             <h4>选分组（给页面1的新建/编辑配置用）</h4>
+@@ -2539,7 +2660,7 @@ async function createUI() {
+                             </div>
+                         </div>
+                         <div class="api-config-section acm-module">
+-                            <button type="button" class="menu_button acm-module-head" data-module="template" aria-expanded="false"><span class="acm-module-arrow">▸</span> 3 渠道模板</button>
++                            <button type="button" class="menu_button acm-module-head" data-module="template" aria-expanded="false"><span class="acm-module-arrow">▼</span> 3 渠道模板</button>
+                             <div class="acm-module-body" data-module-body="template" hidden>
+                         <div class="api-config-section">
+                             <h4>渠道模板</h4>
+@@ -2552,7 +2673,7 @@ async function createUI() {
+                             </div>
+                         </div>
+                         <div class="api-config-section acm-module acm-saved-section">
+-                            <button type="button" class="menu_button acm-module-head" data-module="saved" aria-expanded="false"><span class="acm-module-arrow">▸</span> 已保存的配置</button>
++                            <button type="button" class="menu_button acm-module-head" data-module="saved" aria-expanded="false"><span class="acm-module-arrow">▼</span> 已保存的配置</button>
+                             <div class="acm-module-body" data-module-body="saved" hidden>
+                             <div class="acm-action-row">
+                                 <button id="api-config-check-all" class="menu_button">检测全部站点</button>
+@@ -2669,6 +2790,7 @@ function bindEvents() {
+         const willBeCollapsed = content.is(':visible');
+ 
+         content.toggle();
++        header.toggleClass('acm-collapsed', willBeCollapsed);
+         icon.toggleClass('fa-chevron-down fa-chevron-right');
+ 
+         // 保存折叠状态
+@@ -3093,6 +3215,7 @@ function bindEvents() {
+ // 扩展初始化函数
+ async function initExtension() {
+     initSettings();
++    watchNativeModelListAlive();
+     await createUI();
+     bindEvents();
+     updateFormBySource($('#api-config-source').val());
+diff --git a/index.js b/index.js
+index e205cbb..0be240d 100644
+--- a/index.js
++++ b/index.js
+@@ -5,7 +5,7 @@
+ import { extension_settings } from '../../../../../scripts/extensions.js';
+ 
+ const MODULE_NAME = 'api-config-manager';
+-const LOADER_VERSION = '1.3.1-fixed.18';
++const LOADER_VERSION = '1.3.1-fixed.19';
+ const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/api-config-manager-fixed/main/';
+ const CACHE_KEY = 'acm-hot-cache-v1';
+ const STYLE_ID = 'acm-hot-style';
+diff --git a/manifest.json b/manifest.json
+index 35fa350..68786ad 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -8,5 +8,5 @@
+   "loading_order": 50,
+   "optional": [],
+   "requires": [],
+-  "version": "1.3.1-fixed.18"
++  "version": "1.3.1-fixed.19"
+ }
+diff --git a/style.css b/style.css
+index a52669b..4d07fc6 100644
+--- a/style.css
++++ b/style.css
+@@ -921,3 +921,86 @@
+ .acm-fav-alert{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 9px;margin-bottom:6px;border:1px solid #ef6c00;border-radius:3px;font-weight:bold}
+ .acm-fav-alert.bad{border-color:#c62828;color:#c62828}
+ .acm-fav-alert-key{box-shadow:0 0 4px var(--SmartThemeEmColor);border-color:var(--SmartThemeEmColor)!important;font-weight:bold}
++
++/* fixed.19 模型选择面板去内部滚动条：内容全展开，高度随内容，面板外层滚动 */
++#acm-native-model-panel { overflow-y: auto; overflow-x: hidden; align-items: flex-start; }
++.acm-native-sheet { max-height: none; height: auto; overflow: visible; }
++#acm-native-model-list { overflow: visible; min-height: 0; flex: none; scrollbar-gutter: auto; }
++#acm-native-model-facets { overflow: visible; flex: none; }
++#api-config-model-list { max-height: none; overflow: visible; }
++.acm-native-sheet, #acm-native-model-list, .api-config-model-row { max-width: 100%; box-sizing: border-box; }
++
++/* fixed.19 文件夹抽屉式标签页（sir美化定版）：选中标签与内容同色连成一体在前，
++   未选只露顶部一条退后；颜色只标层级，用酒馆主题色。
++   接缝铁律：标签与内容共用同一组变量 --acm-bw/--acm-bc/--acm-bg，
++   选中标签 border-bottom 透明 + margin-bottom:-1px 压住内容上边框，
++   无错位/无双线/无漏白；box-sizing 统一 border-box。 */
++.api_config_settings{
++  --acm-bw:1px;
++  --acm-bc:var(--SmartThemeBorderColor);
++  --acm-bg:var(--SmartThemeBlurTintColor, rgba(30,30,30,.92));
++  --acm-bg-back:color-mix(in srgb, var(--acm-bg) 72%, black);
++  --acm-radius:10px;
++}
++.api_config_settings *, .api_config_settings *::before, .api_config_settings *::after{box-sizing:border-box}
++/* 三大模块 + 渠道模板/已保存：标题栏=文件夹标签，内容=抽屉 */
++.acm-module{padding:0!important;margin:10px 0;background:transparent!important;border:none!important}
++.acm-module-head{
++  display:inline-flex;width:auto;max-width:100%;position:relative;z-index:2;
++  padding:7px 16px 7px 12px;margin:0;
++  border:var(--acm-bw) solid var(--acm-bc);border-bottom-color:transparent;
++  border-radius:var(--acm-radius) 18px 0 0;background:var(--acm-bg);
++  margin-bottom:calc(-1 * var(--acm-bw));
++}
++.acm-module-head::after{ /* 右侧弧线收口 */
++  content:"";position:absolute;right:-11px;bottom:0;width:12px;height:12px;
++  border-left:var(--acm-bw) solid var(--acm-bc);border-bottom:var(--acm-bw) solid var(--acm-bc);
++  border-bottom-left-radius:12px;background:transparent;pointer-events:none;
++}
++.acm-module-head[aria-expanded="false"]{
++  border-bottom-color:var(--acm-bc);border-radius:var(--acm-radius) 18px 8px 8px;
++  background:var(--acm-bg-back);opacity:.82;margin-bottom:0;
++}
++.acm-module-head[aria-expanded="false"]::after{display:none}
++.acm-module-body{
++  border:var(--acm-bw) solid var(--acm-bc);background:var(--acm-bg);
++  border-radius:0 8px 8px 8px;padding:10px 8px 8px;position:relative;z-index:1;
++}
++/* 收藏渠道标签：选中与卡片同色一体，未选退后只露顶部 */
++.acm-fav-bar{align-items:flex-end;gap:0;padding:6px 2px 0;overflow-x:auto;overflow-y:hidden}
++.acm-fav-chip{position:relative;margin-right:-1px}
++.acm-fav-tab,.acm-fav-chip .acm-fav-quick{
++  border:var(--acm-bw) solid var(--acm-bc);background:var(--acm-bg-back);
++  border-radius:var(--acm-radius) 14px 0 0;padding:5px 10px;
++}
++.acm-fav-chip .acm-fav-quick{border-left:none;border-radius:0 14px 0 0}
++.acm-fav-chip:not(.selected){margin-top:7px;opacity:.66;z-index:0}
++.acm-fav-chip.selected{z-index:2;margin-bottom:calc(-1 * var(--acm-bw))}
++.acm-fav-chip.selected .acm-fav-tab,.acm-fav-chip.selected .acm-fav-quick{
++  background:var(--acm-bg);border-bottom-color:transparent;box-shadow:none;
++}
++#acm-fav-card{
++  border:var(--acm-bw) solid var(--acm-bc);background:var(--acm-bg);
++  border-radius:0 8px 8px 8px;padding:8px;position:relative;z-index:1;
++}
++#acm-fav-card .api-config-item{border:none!important;background:transparent!important;box-shadow:none!important;margin:0}
++/* 分组内小模块：分组头=小文件夹标签，内容抽屉同色接缝 */
++.api-config-group-header{
++  display:inline-flex;align-items:center;gap:6px;width:auto;max-width:100%;
++  position:relative;z-index:2;margin:10px 0 calc(-1 * var(--acm-bw));padding:6px 14px 6px 10px;
++  border:var(--acm-bw) solid var(--acm-bc);border-bottom-color:transparent;
++  border-radius:var(--acm-radius) 16px 0 0;background:var(--acm-bg);cursor:pointer;
++}
++.api-config-group-header.acm-collapsed{
++  border-bottom-color:var(--acm-bc);border-radius:var(--acm-radius) 16px 8px 8px;
++  background:var(--acm-bg-back);opacity:.82;margin-bottom:6px;
++}
++.api-config-group-content{
++  border:var(--acm-bw) solid var(--acm-bc);background:var(--acm-bg);
++  border-radius:0 8px 8px 8px;padding:8px;position:relative;z-index:1;margin-bottom:8px;
++}
++.api-config-group-content .api-config-item{background:transparent}
++@media (max-width:480px){
++  .acm-module-head{padding:7px 12px 7px 10px}
++  .acm-fav-tab{padding:5px 8px}
++}

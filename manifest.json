@@ -1,12 +1,12 @@
 {
   "author": "Lorenzzz-Elio, fixed by nekomuse97",
   "css": "style.css",
-  "description": "SillyTavern API 配置管理修复版：获取模型不污染、保存立即应用、收藏、检测、剪切板暂存、分组下拉、备注、GitHub 热更新免刷新、一站多模型、一站多key+冷却倒计时、重分组、分组快照/自动归类、RPM联动PVP重试间隔、一次性key失效提醒、模型分类筛选+星标常用置顶、收藏区模块化标签切换、全模块默认折叠。",
-  "display_name": "API Config Manager (修复版)",
+  "description": "从0重写：夺舍原生API连接配置一级页面，方案=url+key+模型真切换(认哈希)，文件夹标签模块套模块，模型分类面板，旧数据只读迁移不丢。",
+  "display_name": "neko API 管理器",
   "homePage": "https://github.com/nekomuse97/api-config-manager-fixed",
   "js": "index.js",
   "loading_order": 50,
   "optional": [],
   "requires": [],
-  "version": "1.3.1-fixed.18"
+  "version": "2.0.0-neko.1"
 }
