@@ -304,3 +304,17 @@
 #neko-api-root .neko-palette input[type="color"]{width:38px;height:28px;padding:0;border:1px solid var(--SmartThemeBorderColor,#666);border-radius:6px;background:transparent;cursor:pointer}
 #neko-api-root .neko-palette input[type="range"]{width:110px}
 #neko-api-root [data-act="palette-toggle"]{font-size:1.25em;line-height:1;padding:3px 10px}
+
+/* .18 一条虾线：只留大模块外框，套娃内层去边框纯色填充；模型下拉标签页内展开继承卡片色 */
+#neko-api-root .neko-folder .neko-folder-body{border:none!important}
+#neko-api-root .neko-card{border:none!important;box-shadow:none}
+#neko-api-root .neko-card.active{box-shadow:none}
+#neko-api-root .neko-module-body{border-left:none}
+#neko-model-panel.neko-model-inline{
+  position:static;transform:none;width:100%;max-height:none;overflow:visible;
+  margin:6px 0;padding:10px;border:none;border-radius:10px;
+  background:color-mix(in srgb,var(--neko-cur,#f38ba8) 28%,rgba(0,0,0,.30));
+  color:var(--SmartThemeBodyColor,inherit);
+}
+#neko-model-panel.neko-model-inline .neko-model-row{border-bottom:none;border-radius:6px}
+#neko-model-panel.neko-model-inline .neko-model-row:hover{background:color-mix(in srgb,var(--neko-cur,#f38ba8) 22%,transparent)}

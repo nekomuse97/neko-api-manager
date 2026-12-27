@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.17';
+export const ACM_VERSION = '2.0.0-neko.18';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -288,11 +288,14 @@ function modelInCat(m, cat) {
     return true;
 }
 function openModelPanel(selectEl) {
-    document.querySelector('#neko-model-panel')?.remove();
+    const existing = document.querySelector('#neko-model-panel');
+    if (existing && existing.dataset.forSelect === (selectEl.dataset.modelPick || selectEl.id)) { existing.remove(); return true; }
+    existing?.remove();
     const models = [...selectEl.options].map(o => o.value).filter(Boolean);
     if (models.length <= 1) return false;
     const panel = document.createElement('div');
     panel.id = 'neko-model-panel';
+    panel.className = 'neko-model-inline'; panel.dataset.forSelect = selectEl.dataset.modelPick || selectEl.id; // .18 标签页内下拉：卡片内展开，继承当前卡片颜色，不弹抽屉单独页
     panel.addEventListener('click', e => e.stopPropagation());
     const cats = [['all', '全部'], ['fav', '常用'], ['native', '原生1M支持工具'], ['singleu', '单U'], ['singleu-tool', '单U支持工具'], ['guard', '防外审']];
     const fams = ['hydrogen', 'helium', '3.6-flash', '3.8-flash'];
@@ -351,7 +354,8 @@ function openModelPanel(selectEl) {
         panel.querySelector('[data-act="native"]').onclick = () => { panel.remove(); selectEl.focus(); selectEl.click(); };
     };
     draw();
-    document.body.appendChild(panel);
+    const anchor = selectEl.closest('.neko-card')?.querySelector('.neko-model-pick') || selectEl.parentElement;
+    if (anchor && anchor.parentElement) anchor.after(panel); else document.body.appendChild(panel);
     return true;
 }
 
@@ -375,13 +379,13 @@ function schemeCard(sc) {
             ${h}
           </div>
           <div class="neko-card-actions">
-            <button data-act="apply">应用</button><button data-act="edit">编辑</button>
+            <button data-act="detect">检测</button><button data-act="edit">编辑</button>
             <button data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button>
           </div>
         </div>
         <div class="neko-model-pick"><select data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
         <div class="neko-card-subbtns">
-            <button data-act="detect">检测</button><button data-act="fillkey">填新密钥</button><button data-act="del">删除</button>
+            <button data-act="apply">应用</button><button data-act="fillkey">填新密钥</button><button data-act="del">删除</button>
         </div></div>`;
 }
 function folderTabs(schemes) {
