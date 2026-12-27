@@ -137,3 +137,7 @@
 .neko-head{display:flex;align-items:center;gap:8px;padding:6px 12px}
 #neko-api-root{padding:0 12px}
 .neko-big,.neko-folder{margin-left:0;margin-right:0}
+
+#neko-api-root label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.neko-conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+[data-template]{cursor:pointer}

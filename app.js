@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.5';
+export const ACM_VERSION = '2.0.0-neko.6';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -370,7 +370,7 @@ function render() {
             <label><input type="checkbox" id="neko-f-disposable"> 一次性key（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="native-toggle">原生</button><button data-act="hotupdate" title="点击更新">v${ACM_VERSION} 更新</button></div>
+    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="hotupdate" title="点击更新">v${ACM_VERSION} 更新</button></div>
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
@@ -397,6 +397,9 @@ function render() {
         if (native) native.style.display = show ? '' : 'none';
         document.querySelectorAll('[data-neko-hidden]').forEach(el => el.style.display = show ? '' : 'none');
     };
+    root.querySelector('[data-act="connect"]')?.addEventListener('click', () => document.querySelector('#api_button')?.click());
+    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', () => window.location.reload());
+    root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
         const url = root.querySelector('#neko-f-url').value.trim();
