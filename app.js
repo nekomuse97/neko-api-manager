@@ -319,13 +319,19 @@ function schemeCard(sc) {
     const active = S().activeSchemeId === sc.id;
     const h = sc.health ? `<span class="neko-health ${sc.health.status}">${esc(sc.health.label)}</span>` : '';
     return `<div class="neko-card${active ? ' active' : ''}" data-id="${sc.id}">
-        <div class="neko-card-head"><b>${sc.fav ? '★ ' : ''}${esc(sc.name)}</b>${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
-        <div class="neko-card-sub">${esc(sc.url || '没填 URL')}</div>
+        <div class="neko-card-main">
+          <div class="neko-card-info">
+            <div>url：${esc(sc.url || '没填')}</div>
+            <div>key：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'} ${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
+          </div>
+          <div class="neko-card-actions">
+            <button data-act="apply">应用</button><button data-act="edit">编辑</button>
+            <button data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button>
+          </div>
+        </div>
         <div class="neko-model-pick"><select data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
-        <div class="neko-card-btns">
-            <button data-act="apply">▶ 应用</button><button data-act="detect">检测</button>
-            <button data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button><button data-act="fillkey">填新key</button>
-            <button data-act="edit">编辑</button><button data-act="del">删除</button>
+        <div class="neko-card-subbtns">
+            <button data-act="detect">检测</button><button data-act="fillkey">填新key</button><button data-act="del">删除</button>
         </div></div>`;
 }
 function folderTabs(schemes) {
