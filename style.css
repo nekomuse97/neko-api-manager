@@ -158,3 +158,5 @@
 .neko-tab:nth-child(7n+7){background:rgba(203,166,247,.28)!important}
 .neko-valid{color:#a6e3a1}
 .neko-valid::first-letter{color:#a6e3a1;text-shadow:0 0 6px #a6e3a1}
+.neko-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.neko-tab{flex:0 1 auto;max-width:100%;white-space:nowrap;overflow:visible;text-overflow:clip}
