@@ -382,7 +382,7 @@ function render() {
     ])}
     ${bigModule('other', '其他', [
         { id: 'post', label: '提示词后处理', inner: '<div class="neko-empty">原生提示词后处理在下方原生区，点右上「原生」唤回调整</div>' },
-        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-empty">来源 / URL / key / 模型由上方方案应用写入原生字段</div>' },
+        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid">● Valid</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
     ])}
     `;
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
