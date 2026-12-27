@@ -46,7 +46,7 @@ const SOURCE_SECRET_KEYS = {
 // 扩展信息
 const EXTENSION_INFO = {
     name: 'API配置管理器',
-    version: '1.3.1-fixed.17',
+    version: '1.3.1-fixed.18',
     author: 'Lorenzzz-Elio, fixed by nekomuse97',
     repository: 'https://github.com/nekomuse97/api-config-manager-fixed'
 };
@@ -634,26 +634,46 @@ async function setSourceSecretIfProvided(source, configName, value, config, keyE
         await readSecretState();
     }
 
+    // fixed.18：记住的 secretId 绝不盲信——旧版只验「轮换后激活 id == 记住的 id」，
+    // id 串到别的渠道（如 GG 的 secretId 实际指向 odyfree 那条）时轮换错条也认账，
+    // 原生密钥 label 卡在上一站还标当前在用。必须验名或验值：label 对不上且值对不上就弃 id。
     const knownId = keyEntry?.secretId ||
-        (config?.secretIds && typeof config.secretIds === 'object' && config.secretIds[secretKey] && config.key === value && config.secretIds[secretKey]) ||
-        (normalized === CHAT_COMPLETION_SOURCES.CUSTOM ? config?.secretId : null);
+        (config?.secretIds && typeof config.secretIds === 'object' && config.key === value && config.secretIds[secretKey]) ||
+        (normalized === CHAT_COMPLETION_SOURCES.CUSTOM && config?.key === value ? config?.secretId : null);
 
     const secrets = Array.isArray(secret_state?.[secretKey]) ? secret_state[secretKey] : [];
-    const hasKnownSecret = knownId ? secrets.some(s => s?.id === knownId) : false;
+    const knownSecret = knownId ? secrets.find(s => s?.id === knownId) : null;
 
     let id = null;
-    if (hasKnownSecret && rotateSecret) {
-        await rotateSecret(secretKey, knownId);
-        await readSecretState();
-        const act = (secret_state?.[secretKey] || []).find(x => x.active);
-        if (act?.id === knownId) id = knownId;
-        // knownId 可能已不是这条 key（换key后旧id残留/轮换没生效）：不认，落到按值找/新写
+    if (knownSecret && rotateSecret) {
+        const labelOk = String(knownSecret.label || '') === label;
+        let valueOk = false;
+        if (!labelOk) {
+            const v = await findSecret(secretKey, knownId).catch(() => null);
+            valueOk = !!v && v === value;
+        }
+        if (labelOk || valueOk) {
+            await rotateSecret(secretKey, knownId);
+            await readSecretState();
+            const act = (secret_state?.[secretKey] || []).find(x => x.active);
+            if (act?.id === knownId) id = knownId;
+        } else {
+            // id 串站：清掉残留指向，落到按值找/新写，绝不轮换别人的 key
+            if (keyEntry?.secretId === knownId) delete keyEntry.secretId;
+            if (config?.secretId === knownId) delete config.secretId;
+            if (config?.secretIds?.[secretKey] === knownId) delete config.secretIds[secretKey];
+        }
     }
     if (!id) id = await ensureSecretActive(secretKey, value, label);
     if (!id) return null;
     await readSecretState();
     const activeNow = (secret_state?.[secretKey] || []).find(x => x.active);
     if (activeNow?.id !== id) return null; // 没真切过去，交上层报错回滚标记
+    // 读回验名/验值：激活条 label 不是本渠道且值也对不上 = key 还卡在上一站，不认账
+    if (String(activeNow.label || '') !== label) {
+        const v = await findSecret(secretKey, activeNow.id).catch(() => null);
+        if (!v || v !== value) return null;
+    }
 
     if (keyEntry) keyEntry.secretId = id;
     if (!config.secretIds || typeof config.secretIds !== 'object') {
@@ -766,6 +786,8 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
 
         const source = normalizeSource(rawSource);
         const prevActiveConfig = extension_settings[MODULE_NAME].activeConfig;
+        const prevUrl = $('#custom_api_url_text').val() || '';
+        const prevModel = $('#custom_model_id').val() || '';
         setChatCompletionSource(source);
 
         if (source === CHAT_COMPLETION_SOURCES.CUSTOM) {
@@ -785,7 +807,27 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
         const keyEntry = keys[keyIdx];
         if (keyEntry) { config.keys = keys; config.activeKeyIndex = keyIdx; config.key = keyEntry.value; }
         const targetKey = keyEntry ? keyEntry.value : config.key;
-        const secretId = targetKey ? await setSourceSecretIfProvided(source, config.name, targetKey, config, keyEntry) : null;
+        // fixed.18：绑 key 加 15 秒超时——旧版 secret 请求挂住时应用永远没反应、acmApplying 卡死后续全拦
+        let secretId = targetKey ? await Promise.race([
+            setSourceSecretIfProvided(source, config.name, targetKey, config, keyEntry),
+            new Promise(r => setTimeout(() => r(null), 15000)),
+        ]).catch(() => null) : null;
+        if (!targetKey) {
+            // fixed.18：配置没存明文 key 时旧版直接跳过 key 校验、只切 URL+模型就标当前（key 卡上一站）。
+            // 只剩 secretId 的配置：label 对得上本渠道才轮换认账，否则报错回滚，绝不假切换。
+            const secretKey0 = SOURCE_SECRET_KEYS[source];
+            const sid0 = keyEntry?.secretId || config?.secretIds?.[secretKey0] || config?.secretId;
+            if (sid0 && rotateSecret) {
+                await readSecretState();
+                const entry0 = (secret_state?.[secretKey0] || []).find(s => s?.id === sid0);
+                if (entry0 && String(entry0.label || '') === `ACM: ${config.name}`) {
+                    await rotateSecret(secretKey0, sid0);
+                    await readSecretState();
+                    const act0 = (secret_state?.[secretKey0] || []).find(x => x.active);
+                    if (act0?.id === sid0) secretId = sid0;
+                }
+            }
+        }
         const models0 = getConfigModels(config);
         const chosenModel0 = (modelOverride && models0.includes(modelOverride)) ? modelOverride : (modelOverride || models0[0] || '');
         if (chosenModel0) setPreferredModel(chosenModel0, config.name, source);
@@ -796,15 +838,21 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
             const gotUrl = $('#custom_api_url_text').val() || '';
             if (normalizeStationUrl(gotUrl) !== normalizeStationUrl(wantUrl)) fails.push(`URL没切（原生还是 ${gotUrl || '空'}，目标 ${wantUrl || '空'}）`);
         }
-        if (targetKey && !secretId) fails.push('key没切（原生密钥还是上一站的）');
+        if (!secretId) fails.push(targetKey ? 'key没切（原生密钥还是上一站的）' : '这渠道没存key（点「填新key」补上再应用）');
         if (chosenModel0) {
             const gotModel = $('#custom_model_id').val() || $(getModelSelectSelector(source)).val() || oai_settings?.[SOURCE_MODEL_SETTING_KEYS[source]] || '';
             if (gotModel !== chosenModel0) fails.push(`模型没切（原生还是 ${gotModel || '空'}，目标 ${chosenModel0}）`);
         }
         if (fails.length) {
+            // 回滚原生 URL/模型，避免 URL 已切、key 还在上一站的错位卡死态
+            if (source === CHAT_COMPLETION_SOURCES.CUSTOM && prevUrl) {
+                $('#custom_api_url_text').val(prevUrl).trigger('input').trigger('change');
+                if (typeof oai_settings !== 'undefined') oai_settings.custom_url = prevUrl;
+            }
+            if (prevModel) $('#custom_model_id').val(prevModel).trigger('input').trigger('change');
             extension_settings[MODULE_NAME].activeConfig = prevActiveConfig;
             saveSettingsDebounced(); renderConfigList();
-            toastr.error(`「${config.name}」没真切换：${fails.join('；')}。生效标记已回滚，未连接。`, 'API配置管理器', { timeOut: 15000 });
+            toastr.error(`「${config.name}」没真切换：${fails.join('；')}。已回滚上一站，未连接。`, 'API配置管理器', { timeOut: 15000 });
             return;
         }
         extension_settings[MODULE_NAME].activeConfig = { name: config.name, url: config.customUrl || config.url || '', keyTail: keyEntry ? keyTail(keyEntry.value) : '', at: Date.now() };
