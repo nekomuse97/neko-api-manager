@@ -321,8 +321,8 @@ function schemeCard(sc) {
     return `<div class="neko-card${active ? ' active' : ''}" data-id="${sc.id}">
         <div class="neko-card-main">
           <div class="neko-card-info">
-            <div>url：${esc(sc.url || '没填')}</div>
-            <div>key：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'} ${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
+            <div>地址：${esc(sc.url || '没填')}</div>
+            <div>密钥：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'} ${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
           </div>
           <div class="neko-card-actions">
             <button data-act="apply">应用</button><button data-act="edit">编辑</button>
@@ -331,7 +331,7 @@ function schemeCard(sc) {
         </div>
         <div class="neko-model-pick"><select data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
         <div class="neko-card-subbtns">
-            <button data-act="detect">检测</button><button data-act="fillkey">填新key</button><button data-act="del">删除</button>
+            <button data-act="detect">检测</button><button data-act="fillkey">填新密钥</button><button data-act="del">删除</button>
         </div></div>`;
 }
 function folderTabs(schemes) {
@@ -362,12 +362,12 @@ function render() {
     const report = s.migrationReport;
     const newForm = `<div class="neko-form">
             <input id="neko-f-name" placeholder="渠道名（方案名）">
-            <input id="neko-f-url" placeholder="URL https://…/v1">
-            <input id="neko-f-key" placeholder="key" type="password">
+            <input id="neko-f-url" placeholder="地址 https://…/v1">
+            <input id="neko-f-key" placeholder="密钥" type="password">
             <input id="neko-f-model" placeholder="模型（可空）">
             <input id="neko-f-group" placeholder="分组（可空）">
             <label><input type="checkbox" id="neko-f-fav"> 收藏</label>
-            <label><input type="checkbox" id="neko-f-disposable"> 一次性key（次日12:00到期提醒）</label>
+            <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
     <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="hotupdate" title="点击更新">v${ACM_VERSION} 更新</button></div>
