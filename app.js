@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.11';
+export const ACM_VERSION = '2.0.0-neko.12';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
