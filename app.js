@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.9';
+export const ACM_VERSION = '2.0.0-neko.10';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -452,7 +452,7 @@ function render() {
                 sc.health = await detectScheme(sc); save(); render();
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); render(); }
             else if (act === 'fillkey') {
-                const key = prompt('填新 key（旧 key 进备用列表不丢）', '');
+                const key = await inlinePrompt(card, '填新密钥');
                 if (!key) return;
                 if (s.schemes.some(x => x.id !== sc.id && (x.key === key || (x.extraKeys || []).includes(key)))
                     && !confirm('这个 key 已在其他方案里（重复key），仍要用？')) return;
@@ -465,11 +465,19 @@ function render() {
                     s.schemes = s.schemes.filter(x => x.id !== sc.id); save(); render();
                 }
             } else if (act === 'edit') {
-                const url = prompt('URL', sc.url); if (url === null) return;
-                const key = prompt('key（留空不改）', '');
-                const model = prompt('模型', sc.model || '');
-                sc.url = url.trim(); if (key) { sc.key = key.trim(); sc.keyHash = await hashValue(sc.key); sc.secretId = ''; }
-                sc.model = (model || '').trim(); save(); render();
+                card.insertAdjacentHTML('beforeend', `<div class="neko-form neko-edit-form">
+                    <input data-e="url" value="${esc(sc.url)}" placeholder="地址">
+                    <input data-e="key" type="password" placeholder="密钥（留空不改）">
+                    <input data-e="model" value="${esc(sc.model || '')}" placeholder="模型">
+                    <button data-e="save">保存</button><button data-e="cancel">取消</button></div>`);
+                const form = card.querySelector('.neko-edit-form');
+                form.querySelector('[data-e="cancel"]').onclick = () => form.remove();
+                form.querySelector('[data-e="save"]').onclick = async () => {
+                    sc.url = form.querySelector('[data-e="url"]').value.trim();
+                    const key = form.querySelector('[data-e="key"]').value.trim();
+                    if (key) { sc.key = key; sc.keyHash = await hashValue(key); sc.secretId = ''; }
+                    sc.model = form.querySelector('[data-e="model"]').value.trim(); save(); render();
+                };
             }
         });
     });
