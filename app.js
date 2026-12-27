@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.3';
+export const ACM_VERSION = '2.0.0-neko.4';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -495,8 +495,17 @@ export async function mount() {
         row.after(root);
         row.style.display = 'none'; // 原生选择框退后，「原生」按钮可唤回
         // 夺舍整页：root 后面的原生字段区全藏，「原生」按钮唤回
-        let sib = root.nextElementSibling;
-        while (sib) { sib.dataset.nekoHidden = '1'; sib.style.display = 'none'; sib = sib.nextElementSibling; }
+        // 藏 root 所在抽屉内其余原生区（不同层级也藏）
+        const drawer = root.closest('#rm_api_block') || root.parentElement;
+        if (drawer) [...drawer.children].forEach(el => {
+            if (el === root || el.contains(root)) return;
+            el.dataset.nekoHidden = '1'; el.style.display = 'none';
+        });
+        ['#chat_completion_source','#custom_api_url_text','#api_key_custom'].forEach(sel => {
+            let el = document.querySelector(sel);
+            while (el && el.parentElement && !el.parentElement.contains(root)) el = el.parentElement;
+            if (el && el !== root && !el.contains(root)) { el.dataset.nekoHidden = '1'; el.style.display = 'none'; }
+        });
         render();
         return true;
     };
