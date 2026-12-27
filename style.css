@@ -96,3 +96,5 @@
 .neko-card-btns button { width: 100%; padding: 7px 4px; white-space: nowrap; }
 .neko-module-title { padding: 9px 12px; }
 .neko-big > .neko-folder { margin-top: 6px; }
+
+.neko-model-pick select{width:100%;padding:7px;border-radius:6px;border:var(--neko-border);background:var(--neko-bg-back);color:inherit;margin:4px 0}

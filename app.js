@@ -320,10 +320,11 @@ function schemeCard(sc) {
     const h = sc.health ? `<span class="neko-health ${sc.health.status}">${esc(sc.health.label)}</span>` : '';
     return `<div class="neko-card${active ? ' active' : ''}" data-id="${sc.id}">
         <div class="neko-card-head"><b>${sc.fav ? '★ ' : ''}${esc(sc.name)}</b>${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
-        <div class="neko-card-sub">${esc(sc.url || '没填 URL')}${sc.model ? ' · ' + esc(sc.model) : ''}${sc.key ? ' · key •••' + esc(sc.key.slice(-4)) : ' · 无 key'}${sc.extraKeys?.length ? ' · +' + sc.extraKeys.length + ' 备用key' : ''}${sc.expiresAt ? ' · 一次性key到期 ' + new Date(sc.expiresAt).toLocaleString() : ''}${sc.lastUsedAt ? ' · 最近 ' + new Date(sc.lastUsedAt).toLocaleDateString() : ''}</div>
+        <div class="neko-card-sub">${esc(sc.url || '没填 URL')}</div>
+        <div class="neko-model-pick"><select data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
         <div class="neko-card-btns">
             <button data-act="apply">▶ 应用</button><button data-act="detect">检测</button>
-            <button data-act="fav">${sc.fav ? '取消收藏' : '收藏'}</button><button data-act="fillkey">填新key</button>
+            <button data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button><button data-act="fillkey">填新key</button>
             <button data-act="edit">编辑</button><button data-act="del">删除</button>
         </div></div>`;
 }
