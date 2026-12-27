@@ -204,3 +204,29 @@
 #neko-api-root .neko-health .neko-dot{color:#a6e3a1;text-shadow:0 0 6px #a6e3a1}
 #neko-api-root .neko-health.dead .neko-dot{color:#f38ba8;text-shadow:0 0 6px #f38ba8}
 #neko-api-root .neko-health.limited .neko-dot,#neko-api-root .neko-health.unknown .neko-dot{color:#fab387;text-shadow:0 0 6px #fab387}
+
+/* .16 伪元素四分之一圆切：选中标签根部左右凹弧丝滑汇入文件夹体，尖点相切不啃口。
+   旧版 10px box-shadow 切口颜色与糖果文件夹体对不上、弧太小，看着像左右被啃。
+   新版 16px 径向渐变：圆心在伪元素外上角，弧内透明、弧外填文件夹同色，
+   曲线在底边与文件夹体顶边相切汇合（sir 示意图两弧底边尖点）。 */
+#neko-api-root .neko-folder.candy-1{--neko-flare:rgba(243,139,168,.16)}
+#neko-api-root .neko-folder.candy-2{--neko-flare:rgba(250,179,135,.16)}
+#neko-api-root .neko-folder.candy-3{--neko-flare:rgba(249,226,175,.16)}
+#neko-api-root .neko-folder.candy-4{--neko-flare:rgba(166,227,161,.16)}
+#neko-api-root .neko-folder.candy-5{--neko-flare:rgba(137,220,235,.16)}
+#neko-api-root .neko-folder.candy-6{--neko-flare:rgba(137,180,250,.16)}
+#neko-api-root .neko-folder.candy-7{--neko-flare:rgba(203,166,247,.16)}
+#neko-api-root .neko-tabs{gap:6px;padding-left:18px;padding-right:18px}
+#neko-api-root .neko-tab.on{overflow:visible}
+#neko-api-root .neko-tab.on::before,#neko-api-root .neko-tab.on::after{
+  content:"";position:absolute;bottom:-1px;width:16px;height:16px;
+  pointer-events:none;box-shadow:none;border-radius:0;z-index:1;
+}
+#neko-api-root .neko-tab.on::before{
+  left:-16px;
+  background:radial-gradient(circle at 0 0,transparent 15.5px,var(--neko-flare,rgba(0,0,0,.35)) 16px);
+}
+#neko-api-root .neko-tab.on::after{
+  right:-16px;
+  background:radial-gradient(circle at 100% 0,transparent 15.5px,var(--neko-flare,rgba(0,0,0,.35)) 16px);
+}

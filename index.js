@@ -5,7 +5,7 @@
 import { extension_settings } from '../../../../../scripts/extensions.js';
 
 const MODULE_NAME = 'api-config-manager';
-const LOADER_VERSION = '2.0.0-neko.15';
+const LOADER_VERSION = '2.0.0-neko.16';
 const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/';
 const CACHE_KEY = 'acm-hot-cache-v1';
 const STYLE_ID = 'acm-hot-style';
@@ -96,22 +96,31 @@ async function fetchFromSource(source, timeoutMs) {
     return { app, css, version: version || appVersion, sourceName: source.name, staleRisk: !!source.staleRisk };
 }
 async function fetchRemote(manual = false) {
-    const errors = [];
-    const attempts = REMOTE_SOURCES.map(async (source, i) => {
+    // .16 三源不竞速：旧版 Promise.any 谁快谁赢，jsdelivr 12h 旧缓存常抢先，
+    // 主体就永远停在旧版（sir .13 点 NEW 没变身根因之一）。等全部落定取最高版本；
+    // jsdelivr 只在其它源全失败时兜底，手动更新时旧于/等于当前版直接拒绝。
+    const results = await Promise.allSettled(REMOTE_SOURCES.map(async (source, i) => {
         try {
             const remote = await fetchFromSource(source, manual ? 20000 : 8000);
-            if (manual && remote.staleRisk && currentApp?.ACM_VERSION
-                && compareLoaderVersions(remote.version, currentApp.ACM_VERSION) <= 0) {
-                throw new Error(`${source.name}: 仅拿到 v${remote.version}（疑CDN旧缓存）`);
-            }
             return { ...remote, order: i };
         } catch (e) {
-            const msg = `${source.name}: ${e.name === 'AbortError' ? '超时' : e.message}`;
-            errors.push(msg); throw new Error(msg);
+            throw new Error(`${source.name}: ${e.name === 'AbortError' ? '超时' : e.message}`);
         }
-    });
-    try { return await Promise.any(attempts); }
-    catch (e) { throw new Error(`三源全失败（${errors.join('；')}）`); }
+    }));
+    const ok = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+    if (!ok.length) {
+        const errors = results.map(r => r.reason.message);
+        throw new Error(`三源全失败（${errors.join('；')}）`);
+    }
+    const fresh = ok.filter(r => !r.staleRisk);
+    const pool = fresh.length ? fresh : ok;
+    pool.sort((a, b) => compareLoaderVersions(b.version, a.version) || a.order - b.order);
+    const best = pool[0];
+    if (manual && best.staleRisk && currentApp?.ACM_VERSION
+        && compareLoaderVersions(best.version, currentApp.ACM_VERSION) <= 0) {
+        throw new Error(`仅拿到 v${best.version}（疑CDN旧缓存），当前 v${currentApp.ACM_VERSION} 不降级`);
+    }
+    return best;
 }
 
 // 挂新主体：先拆旧实例（面板/监听/定时器），新版挂失败由调用方回滚
@@ -174,12 +183,11 @@ async function loadInitial() {
 
 // 面板「热更新」按钮入口：拉远程最新主体免刷新重载；失败保持当前版不动
 async function hotUpdate() {
-    if (hotBusy) return;
-    hotBusy = true;
+    if (hotBusy || globalThis.__ACM_HOT_BUSY__) return { version: currentApp?.ACM_VERSION || '', busy: true };
+    hotBusy = true; globalThis.__ACM_HOT_BUSY__ = true;
     const prevVersion = currentApp?.ACM_VERSION || '';
     const prevApp = currentApp;
     try {
-        toastr.info('正在拉仓库最新版，原地变身不刷新…', 'neko API');
         const remote = await fetchRemote(true);
         const appModule = await importFromText(remote.app);
         await mountApp(appModule, remote.css, 'remote');
@@ -190,6 +198,8 @@ async function hotUpdate() {
                 ? `已是最新 v${nowVersion}，主体已热重载`
                 : `热更新完成 v${prevVersion} → v${nowVersion}，免刷新已生效`,
             'neko API');
+        globalThis.__ACM_NEWVER__ = ''; globalThis.__ACM_NEWCHECKED__ = false;
+        return { version: nowVersion, prevVersion };
     } catch (e) {
         console.error('[ACM] 热更新失败', e);
         // 新版挂到一半失败时旧面板可能已被拆，尽量把缓存/内置版挂回来
@@ -200,8 +210,9 @@ async function hotUpdate() {
             } catch (e2) { console.error('[ACM] 回滚挂载也失败', e2); }
         }
         toastr.error(`热更新失败（${e.message}），当前 v${prevVersion} 继续用，稍后再点`, 'neko API', { timeOut: 10000 });
+        throw e;
     } finally {
-        hotBusy = false;
+        hotBusy = false; globalThis.__ACM_HOT_BUSY__ = false;
     }
 }
 

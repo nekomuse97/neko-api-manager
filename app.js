@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.15';
+export const ACM_VERSION = '2.0.0-neko.16';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -481,19 +481,71 @@ function render() {
         if (native && native.checked !== e.target.checked) native.click();
     });
     const doHot = async e => {
-        const btn = e.currentTarget; btn.disabled = true; btn.textContent = '拉新中…';
+        if (globalThis.__ACM_HOT_BUSY__) return; // 连点 NEW+更新只跑一轮，只弹一份提示
+        const btn = e.currentTarget; btn.disabled = true; const oldText = btn.textContent; btn.textContent = '拉新中…';
+        const want = globalThis.__ACM_NEWVER__ || '';
+        const num = v => Number((String(v || '').match(/neko\.(\d+)/) || [])[1] || 0);
+        let shellErr = null;
         try {
-            if (typeof globalThis.__ACM_HOT_UPDATE__ !== 'function') throw new Error('热更壳未加载，扩展页更新一次后即可原地变身');
-            await globalThis.__ACM_HOT_UPDATE__(); // 拉仓库 app.js+style.css 原地重渲染，不刷新网页
+            if (typeof globalThis.__ACM_HOT_UPDATE__ === 'function') {
+                const r = await globalThis.__ACM_HOT_UPDATE__(); // 壳拉仓库原地重渲染，不刷新；提示由壳单发
+                const now = (r && r.version) || globalThis.__ACM_LOADED_VERSION__ || '';
+                if (!want || num(now) >= num(want)) return; // 已变身，新主体接管
+                shellErr = new Error('壳只拉到 v' + (now || '?') + '，低于新版 v' + want);
+            } else {
+                shellErr = new Error('热更壳未加载');
+            }
+        } catch (err) { shellErr = err; }
+        // 自救拉取：壳缺失/旧壳竞速拉到旧版时，主体自己拉仓库（只用 api/raw，不碰 jsdelivr 旧缓存）原地换版
+        globalThis.__ACM_HOT_BUSY__ = true;
+        try {
+            const sources = [
+                { name: 'api.github', base: 'https://api.github.com/repos/nekomuse97/neko-api-manager/contents/', headers: { Accept: 'application/vnd.github.raw+json' } },
+                { name: 'raw', base: 'https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/', headers: {} },
+            ];
+            const got = await Promise.allSettled(sources.map(async src => {
+                const bust = '?t=' + Date.now();
+                const [a, c, m] = await Promise.all(['app.js', 'style.css', 'manifest.json'].map(f =>
+                    fetch(src.base + f + bust, { cache: 'no-store', headers: src.headers })));
+                if (!a.ok || !c.ok) throw new Error(src.name + ' HTTP ' + a.status + '/' + c.status);
+                const app = await a.text(), css = await c.text();
+                const version = m.ok ? ((await m.json()).version || '') : '';
+                const appVer = (app.match(/ACM_VERSION\s*=\s*'([^']+)'/) || [])[1] || '';
+                if (!appVer || (version && version !== appVer)) throw new Error(src.name + ' 版本不一致');
+                return { app, css, version: appVer };
+            }));
+            const ok = got.filter(r => r.status === 'fulfilled').map(r => r.value)
+                .sort((x, y) => num(y.version) - num(x.version));
+            if (!ok.length) throw new Error(got.map(r => r.reason.message).join('；'));
+            const best = ok[0];
+            if (num(best.version) <= num(ACM_VERSION) && want && num(best.version) < num(want))
+                throw new Error('仓库只拉到 v' + best.version + '，新版 v' + want + ' 还没同步到拉取源');
+            const scriptSrc = [...document.scripts].map(s => s.src).find(u => /\/script\.js(\?|$)/.test(u));
+            const stRoot = scriptSrc ? scriptSrc.replace(/script\.js(\?.*)?$/, '') : location.origin + '/';
+            const code = best.app.replace(/(['"])(\.\.\/\.\.\/\.\.\/\.\.\/\.\.\/)([^'"]+)\1/g,
+                (mm, q, _d, rest) => q + new URL(rest, stRoot).href + q);
+            const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+            let mod;
+            try { mod = await import(blobUrl); } finally { URL.revokeObjectURL(blobUrl); }
+            document.getElementById('acm-hot-style')?.remove();
+            const st = document.createElement('style'); st.id = 'acm-hot-style'; st.textContent = best.css;
+            document.head.appendChild(st);
+            try { unmount(); } catch (err) { /* 旧主体拆卸异常不阻塞新版挂载 */ }
+            await mod.mount();
+            globalThis.__ACM_LOADED_VERSION__ = mod.ACM_VERSION || best.version;
+            globalThis.__ACM_NEWVER__ = ''; globalThis.__ACM_NEWCHECKED__ = false;
+            try { localStorage.setItem('acm-hot-cache-v1', JSON.stringify({ version: best.version, app: best.app, css: best.css, time: Date.now() })); } catch (err) {}
+            toastr.success('热更新完成 v' + ACM_VERSION + ' → v' + best.version + '，免刷新已生效', 'neko API');
         } catch (err) {
-            toastr.error('更新失败（' + err.message + '），旧版继续用，不刷新', 'neko API', { timeOut: 10000 });
-            btn.disabled = false; btn.textContent = 'v' + ACM_VERSION + ' 更新';
-        }
+            toastr.error('更新失败（' + (shellErr ? shellErr.message + '；自救：' : '') + err.message + '），旧版 v' + ACM_VERSION + ' 继续用，不刷新', 'neko API', { timeOut: 10000 });
+            btn.disabled = false; btn.textContent = oldText;
+        } finally { globalThis.__ACM_HOT_BUSY__ = false; }
     };
     root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', doHot);
     root.querySelector('[data-act="newver"]')?.addEventListener('click', doHot);
-    // NEW 只查一次并缓存结果：有新版常显、没有不显，收起展开 render 不重查不闪
-    if (!globalThis.__ACM_NEWCHECKED__) {
+    // NEW 只查一次并缓存：有新版常显、没有不显，收起展开不重查不闪；换版后按新版本号重查
+    if (globalThis.__ACM_NEWCHECKED_FOR__ !== ACM_VERSION) {
+        globalThis.__ACM_NEWCHECKED_FOR__ = ACM_VERSION;
         globalThis.__ACM_NEWCHECKED__ = true;
         fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t=' + Date.now(), { cache: 'no-store' })
             .then(r => r.json()).then(m => {
