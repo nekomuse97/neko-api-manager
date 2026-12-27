@@ -6,7 +6,7 @@ import { extension_settings } from '../../../../../scripts/extensions.js';
 
 const MODULE_NAME = 'api-config-manager';
 const LOADER_VERSION = '2.0.0-neko.1';
-const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/api-config-manager-fixed/main/';
+const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/';
 const CACHE_KEY = 'acm-hot-cache-v1';
 const STYLE_ID = 'acm-hot-style';
 
@@ -65,9 +65,9 @@ function compareLoaderVersions(a, b) {
 // fixed.17 多源拉取：raw 单源在部分网络被拦/超时就永远停旧版。
 // 顺序 api.github contents(缓存60s) → raw(300s,?t防缓存) → jsdelivr(分支缓存最长12h,只作最后兜底且版本不高于当前时拒绝当新版)。
 const REMOTE_SOURCES = [
-    { name: 'api.github', base: 'https://api.github.com/repos/nekomuse97/api-config-manager-fixed/contents/', headers: { Accept: 'application/vnd.github.raw+json' } },
+    { name: 'api.github', base: 'https://api.github.com/repos/nekomuse97/neko-api-manager/contents/', headers: { Accept: 'application/vnd.github.raw+json' } },
     { name: 'raw', base: RAW_BASE, headers: {} },
-    { name: 'jsdelivr', base: 'https://cdn.jsdelivr.net/gh/nekomuse97/api-config-manager-fixed@main/', headers: {}, staleRisk: true },
+    { name: 'jsdelivr', base: 'https://cdn.jsdelivr.net/gh/nekomuse97/neko-api-manager@main/', headers: {}, staleRisk: true },
 ];
 async function fetchFromSource(source, timeoutMs) {
     const bust = `?t=${Date.now()}`;

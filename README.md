@@ -7,7 +7,7 @@
 酒馆扩展 → 安装扩展，填入：
 
 ```text
-https://github.com/nekomuse97/api-config-manager-fixed
+https://github.com/nekomuse97/neko-api-manager
 ```
 
 装之前先卸载/停用原版，避免两个同名扩展冲突。已有配置存在扩展设置里，卸载时不要清数据即可保留。
