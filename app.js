@@ -452,7 +452,7 @@ function render() {
                 sc.health = await detectScheme(sc); save(); render();
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); render(); }
             else if (act === 'fillkey') {
-                const key = await inlinePrompt(card, '填新密钥');
+                card.insertAdjacentHTML('beforeend','<div class="neko-form"><input data-fk type="password" placeholder="填新密钥"><button data-fks>保存</button></div>'); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
                 if (!key) return;
                 if (s.schemes.some(x => x.id !== sc.id && (x.key === key || (x.extraKeys || []).includes(key)))
                     && !confirm('这个 key 已在其他方案里（重复key），仍要用？')) return;
