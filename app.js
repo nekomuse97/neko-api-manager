@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.2';
+export const ACM_VERSION = '2.0.0-neko.3';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -394,7 +394,9 @@ function render() {
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { selectedSchemeId = b.dataset.tab; render(); });
     root.querySelector('[data-act="native-toggle"]').onclick = () => {
         const native = document.querySelector('#connection_profiles')?.closest('.flex-container');
-        if (native) native.style.display = native.style.display === 'none' ? '' : 'none';
+        const show = native && native.style.display === 'none';
+        if (native) native.style.display = show ? '' : 'none';
+        document.querySelectorAll('[data-neko-hidden]').forEach(el => el.style.display = show ? '' : 'none');
     };
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
@@ -492,6 +494,9 @@ export async function mount() {
         root.id = 'neko-api-root';
         row.after(root);
         row.style.display = 'none'; // 原生选择框退后，「原生」按钮可唤回
+        // 夺舍整页：root 后面的原生字段区全藏，「原生」按钮唤回
+        let sib = root.nextElementSibling;
+        while (sib) { sib.dataset.nekoHidden = '1'; sib.style.display = 'none'; sib = sib.nextElementSibling; }
         render();
         return true;
     };
