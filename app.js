@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.10';
+export const ACM_VERSION = '2.0.0-neko.11';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -398,7 +398,7 @@ function render() {
         document.querySelectorAll('[data-neko-hidden]').forEach(el => el.style.display = show ? '' : 'none');
     };
     root.querySelector('[data-act="connect"]')?.addEventListener('click', () => document.querySelector('#api_button')?.click());
-    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', () => window.location.reload());
+    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', async e => { e.target.textContent='拉新中…'; try { const r=await fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}); const m=await r.json(); e.target.textContent='v'+m.version+' 更新'; toastr.info(m.version===ACM_VERSION?'已是最新，不刷新':'有新版 '+m.version+'，扩展页更新，不刷新','neko API'); } catch { e.target.textContent='v'+ACM_VERSION+' 更新'; toastr.warning('拉新失败，不刷新','neko API'); } });
     root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
