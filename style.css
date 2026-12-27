@@ -141,3 +141,11 @@
 #neko-api-root label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .neko-conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 [data-template]{cursor:pointer}
+#neko-api-root,#neko-api-root *{font-family:"汇文明朝体","HuiWenMingChao",serif!important}
+.neko-tab:nth-child(7n+1){background:rgba(255,99,99,.25)!important}
+.neko-tab:nth-child(7n+2){background:rgba(255,165,0,.25)!important}
+.neko-tab:nth-child(7n+3){background:rgba(255,235,120,.25)!important}
+.neko-tab:nth-child(7n+4){background:rgba(110,220,140,.25)!important}
+.neko-tab:nth-child(7n+5){background:rgba(100,200,255,.25)!important}
+.neko-tab:nth-child(7n+6){background:rgba(140,140,255,.25)!important}
+.neko-tab:nth-child(7n+7){background:rgba(210,140,255,.25)!important}
