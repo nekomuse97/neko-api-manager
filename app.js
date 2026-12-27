@@ -374,9 +374,10 @@ function render() {
         <span class="neko-head-sub">${s.schemes.length} 个方案${report ? ` · 迁移旧${report.oldConfigs}+原生${report.nativeProfiles}` : ''}</span>
         <button data-act="native-toggle">原生</button></div>
     ${bigModule('api', 'API', [
-        { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) + moduleHtml('new', '新建', newForm) },
+        { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'groups', label: '分组', inner: groups.map(g => moduleHtml('group:' + g, g, folderTabs(s.schemes.filter(x => (x.group || '未分组') === g)))).join('') },
         { id: 'templates', label: '模板', inner: URL_TEMPLATES.map(([n, u]) => `<div class="neko-model-row" data-template="${esc(u)}" data-tname="${esc(n)}"><span>${esc(n)}</span><small>${esc(u)}</small></div>`).join('') },
+        { id: 'new', label: '新建', inner: newForm },
         { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
     ])}
     ${bigModule('other', '其他', [
