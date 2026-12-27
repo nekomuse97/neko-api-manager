@@ -183,3 +183,24 @@
 #neko-api-root button.neko-tab:nth-child(7n+7){background-color:rgba(203,166,247,.45)!important}
 #neko-api-root button.neko-tab.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 0 10px rgba(255,210,130,.35)}
 #neko-api-root .neko-native-label{margin:8px 0 2px;opacity:.85;font-size:.9em}
+
+/* .15 文件夹里头染色：文件夹体/卡片跟选中标签同糖果色淡底 */
+#neko-api-root .neko-folder-body.candy-1{background:rgba(243,139,168,.16)!important}
+#neko-api-root .neko-folder-body.candy-2{background:rgba(250,179,135,.16)!important}
+#neko-api-root .neko-folder-body.candy-3{background:rgba(249,226,175,.16)!important}
+#neko-api-root .neko-folder-body.candy-4{background:rgba(166,227,161,.16)!important}
+#neko-api-root .neko-folder-body.candy-5{background:rgba(137,220,235,.16)!important}
+#neko-api-root .neko-folder-body.candy-6{background:rgba(137,180,250,.16)!important}
+#neko-api-root .neko-folder-body.candy-7{background:rgba(203,166,247,.16)!important}
+#neko-api-root .neko-folder.candy-1{border-color:rgba(243,139,168,.55)}
+#neko-api-root .neko-folder.candy-2{border-color:rgba(250,179,135,.55)}
+#neko-api-root .neko-folder.candy-3{border-color:rgba(249,226,175,.55)}
+#neko-api-root .neko-folder.candy-4{border-color:rgba(166,227,161,.55)}
+#neko-api-root .neko-folder.candy-5{border-color:rgba(137,220,235,.55)}
+#neko-api-root .neko-folder.candy-6{border-color:rgba(137,180,250,.55)}
+#neko-api-root .neko-folder.candy-7{border-color:rgba(203,166,247,.55)}
+/* .15 健康第二行：正文主题色，只有圆点带状态色 */
+#neko-api-root .neko-health{display:block;margin-top:2px;color:var(--SmartThemeBodyColor,inherit)!important;opacity:.92;font-size:.92em}
+#neko-api-root .neko-health .neko-dot{color:#a6e3a1;text-shadow:0 0 6px #a6e3a1}
+#neko-api-root .neko-health.dead .neko-dot{color:#f38ba8;text-shadow:0 0 6px #f38ba8}
+#neko-api-root .neko-health.limited .neko-dot,#neko-api-root .neko-health.unknown .neko-dot{color:#fab387;text-shadow:0 0 6px #fab387}

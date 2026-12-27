@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.14';
+export const ACM_VERSION = '2.0.0-neko.15';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -20,6 +20,9 @@ const SECRET_KEY = SECRET_KEYS.CUSTOM;
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const uid = () => 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const normUrl = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+// 密钥框防浏览器密码自动填充弹窗：new-password + 随机 name + 关大小写/拼写
+const keyInputAttrs = () => `type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" name="neko-k-${Math.random().toString(36).slice(2, 10)}"`;
+const candyClass = idx => 'candy-' + ((idx % 7) + 1);
 
 async function hashValue(value) {
     const text = String(value || '');
@@ -317,12 +320,13 @@ function moduleHtml(id, title, inner) {
 }
 function schemeCard(sc) {
     const active = S().activeSchemeId === sc.id;
-    const h = sc.health ? `<span class="neko-health ${sc.health.status}">${esc(sc.health.label)}</span>` : '';
+    const h = sc.health ? `<div class="neko-health ${sc.health.status}"><span class="neko-dot">●</span> ${esc(sc.health.label)}</div>` : '';
     return `<div class="neko-card${active ? ' active' : ''}" data-id="${sc.id}">
         <div class="neko-card-main">
           <div class="neko-card-info">
             <div>地址：${esc(sc.url || '没填')}</div>
-            <div>密钥：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'} ${active ? '<span class="neko-now">当前在用</span>' : ''}${h}</div>
+            <div>密钥：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'} ${active ? '<span class="neko-now">当前在用</span>' : ''}</div>
+            ${h}
           </div>
           <div class="neko-card-actions">
             <button data-act="apply">应用</button><button data-act="edit">编辑</button>
@@ -337,25 +341,27 @@ function schemeCard(sc) {
 function folderTabs(schemes) {
     if (!schemes.length) return '<div class="neko-empty">还没有方案，去「新建」加一个，或等迁移完成</div>';
     const sel = schemes.find(x => x.id === selectedSchemeId) || schemes[0];
-    return `<div class="neko-folder">
+    const selIdx = Math.max(0, schemes.indexOf(sel));
+    return `<div class="neko-folder ${candyClass(selIdx)}">
         <div class="neko-tabs">${schemes.map(sc =>
             `<button class="neko-tab${sc.id === sel.id ? ' on' : ''}" data-tab="${sc.id}">${esc(sc.name)}</button>`).join('')}</div>
-        <div class="neko-folder-body">${schemeCard(sel)}</div></div>`;
+        <div class="neko-folder-body ${candyClass(selIdx)}">${schemeCard(sel)}</div></div>`;
 }
 function bigModule(id, title, tabs) {
     const open = S().moduleOpen[id] !== false;
     const selId = S().moduleOpen['tab:' + id] || tabs[0].id;
     const sel = tabs.find(t => t.id === selId) || tabs[0];
+    const selIdx = Math.max(0, tabs.indexOf(sel));
     return `<section class="neko-big" data-big="${id}">
         <button class="neko-module-title" data-toggle="${id}">${open ? '▾' : '▸'} ${esc(title)}</button>
-        ${open ? `<div class="neko-folder"><div class="neko-tabs">${tabs.map(t =>
+        ${open ? `<div class="neko-folder ${candyClass(selIdx)}"><div class="neko-tabs">${tabs.map(t =>
             `<button class="neko-tab${t.id === sel.id ? ' on' : ''}" data-bigtabs="${id}:${t.id}">${esc(t.label)}</button>`).join('')}</div>
-            <div class="neko-folder-body">${sel.inner}</div></div>` : ''}
+            <div class="neko-folder-body ${candyClass(selIdx)}">${sel.inner}</div></div>` : ''}
     </section>`;
 }
 
 // 原生字段真搬进模块：render 重写 innerHTML 前先寄存到 root 外，render 后再领回，防节点被销毁
-const NATIVE_ADOPT = { post: ['#prompt_post_processing_form'], chat: ['#chat_completion_source', '#custom_api_url_text', '#api_key_custom', '#custom_model_id', '#model_custom_select'], status: ['.online_status'] };
+const NATIVE_ADOPT = { post: ['#prompt_post_processing_form'], chat: ['#chat_completion_source', '#custom_api_url_text', '#api_key_custom', '#custom_model_id', '#model_custom_select'], };
 function parkNative() {
     let holder = document.querySelector('#neko-native-holder');
     if (!holder) { holder = document.createElement('div'); holder.id = 'neko-native-holder'; holder.style.display = 'none'; document.body.appendChild(holder); }
@@ -370,6 +376,7 @@ function adoptNative(root) {
             const el = document.querySelector(sel);
             if (el && !box.contains(el)) {
                 el.dataset.nativeAdopted = '1'; el.style.display = '';
+                if (sel === '#api_key_custom') { el.setAttribute('autocomplete', 'new-password'); el.setAttribute('autocapitalize', 'off'); el.setAttribute('spellcheck', 'false'); if (!el.name || /key|password/i.test(el.name)) el.name = 'neko-k-' + Math.random().toString(36).slice(2, 10); }
                 if (labels[sel]) { const lab = document.createElement('div'); lab.className = 'neko-native-label'; lab.textContent = labels[sel]; box.appendChild(lab); }
                 box.appendChild(el);
             }
@@ -381,6 +388,12 @@ let nativeMode = false;
 let nativeObserver = null;
 function hideNative(root) {
     if (nativeMode || !root) return;
+    // 本尊连接状态只留咱连接标签一份：原生 .online_status 在抽屉外也会顶出来，藏掉（文本仍可读供同步）
+    document.querySelectorAll('.online_status').forEach(el => {
+        if (root.contains(el)) return;
+        if (el.dataset.nekoHidden === undefined) el.dataset.nekoPrevDisplay = el.style.display || '';
+        el.dataset.nekoHidden = '1'; if (el.style.display !== 'none') el.style.display = 'none';
+    });
     const drawer = root.closest('#rm_api_block');
     let node = root;
     while (node && node !== drawer && node.parentElement) {
@@ -407,14 +420,14 @@ function render() {
     const newForm = `<div class="neko-form">
             <input id="neko-f-name" placeholder="渠道名（方案名）">
             <input id="neko-f-url" placeholder="地址 https://…/v1">
-            <input id="neko-f-key" placeholder="密钥" type="password">
+            <input id="neko-f-key" placeholder="密钥" ${keyInputAttrs()}>
             <input id="neko-f-model" placeholder="模型（可空）">
             <input id="neko-f-group" placeholder="分组（可空）">
             <label><input type="checkbox" id="neko-f-fav"> 收藏</label>
             <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:none">NEW!</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
+    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
@@ -423,13 +436,19 @@ function render() {
         { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
     ])}
     ${bigModule('other', '其他', [
-        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid" data-conn-status>● 未连接</span><span data-native-slot="status"></span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
+        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid" data-conn-status>● 未连接</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
         { id: 'post', label: '提示词后处理', inner: '<div data-native-slot="post"></div>' },
         { id: 'chat', label: '底部 API 聊天补全', inner: '<div data-native-slot="chat"></div>' },
     ])}
     `;
     adoptNative(root);
     hideNative(root);
+    // 面板点击不关抽屉：render 换掉节点后冒泡到 document 会被酒馆判成点外头关抽屉，根节点截住
+    if (!root.dataset.nekoGuard) {
+        root.dataset.nekoGuard = '1';
+        root.addEventListener('click', e => e.stopPropagation());
+        root.addEventListener('mousedown', e => e.stopPropagation());
+    }
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
         const [big, tab] = b.dataset.bigtabs.split(':'); s.moduleOpen['tab:' + big] = tab; save(); render();
     });
@@ -473,10 +492,16 @@ function render() {
     };
     root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', doHot);
     root.querySelector('[data-act="newver"]')?.addEventListener('click', doHot);
+    // NEW 只查一次并缓存结果：有新版常显、没有不显，收起展开 render 不重查不闪
     if (!globalThis.__ACM_NEWCHECKED__) {
         globalThis.__ACM_NEWCHECKED__ = true;
         fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t=' + Date.now(), { cache: 'no-store' })
-            .then(r => r.json()).then(m => { const nb = document.querySelector('#neko-api-root [data-act="newver"]'); if (nb && m.version !== ACM_VERSION) { nb.style.display = ''; nb.textContent = 'NEW! ' + m.version; } }).catch(() => {});
+            .then(r => r.json()).then(m => {
+                const num = v => Number((String(v || '').match(/neko\.(\d+)/) || [])[1] || 0);
+                globalThis.__ACM_NEWVER__ = (m.version && num(m.version) > num(ACM_VERSION)) ? m.version : '';
+                const nb = document.querySelector('#neko-api-root [data-act="newver"]');
+                if (nb) { nb.style.display = globalThis.__ACM_NEWVER__ ? '' : 'none'; nb.textContent = 'NEW!' + (globalThis.__ACM_NEWVER__ ? ' ' + globalThis.__ACM_NEWVER__ : ''); }
+            }).catch(() => { globalThis.__ACM_NEWVER__ = ''; });
     }
     root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
@@ -536,9 +561,9 @@ function render() {
             else if (act === 'detect') {
                 b.textContent = '检测中…';
                 sc.health = await detectScheme(sc); save(); render();
-            } else if (act === 'fav') { sc.fav = !sc.fav; save(); render(); }
+            } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★' : '☆'; } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
-                card.insertAdjacentHTML('beforeend','<div class="neko-form"><input data-fk type="password" placeholder="填新密钥"><button data-fks>保存</button></div>'); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
+                card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input data-fk ${keyInputAttrs()} placeholder="填新密钥"><button data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
                 if (!key) return;
                 if (s.schemes.some(x => x.id !== sc.id && (x.key === key || (x.extraKeys || []).includes(key)))
                     && !confirm('这个 key 已在其他方案里（重复key），仍要用？')) return;
@@ -553,7 +578,7 @@ function render() {
             } else if (act === 'edit') {
                 card.insertAdjacentHTML('beforeend', `<div class="neko-form neko-edit-form">
                     <input data-e="url" value="${esc(sc.url)}" placeholder="地址">
-                    <input data-e="key" type="password" placeholder="密钥（留空不改）">
+                    <input data-e="key" ${keyInputAttrs()} placeholder="密钥（留空不改）">
                     <input data-e="model" value="${esc(sc.model || '')}" placeholder="模型">
                     <button data-e="save">保存</button><button data-e="cancel">取消</button></div>`);
                 const form = card.querySelector('.neko-edit-form');
