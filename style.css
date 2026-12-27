@@ -861,3 +861,40 @@
 .acm-card-key.disp-expired { border-color:#c62828; box-shadow:0 0 3px rgba(198,40,40,.55); }
 .acm-fav-disp { font-size:11px; font-weight:normal; white-space:nowrap; }
 .acm-fav-chip.disp-expired .acm-fav-quick { border-color:#c62828; box-shadow:0 0 3px rgba(198,40,40,.55); }
+
+/* fixed.15 模型分类筛选 chips：390 宽自动换行不挤，纯文字字形，选中发光 */
+#api-config-model-facets { margin-top: 4px; font-family: inherit; font-size: inherit; }
+.acm-facet-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.acm-facet-label { flex: 0 0 auto; font-size: 12px; opacity: .75; min-width: 42px; }
+.acm-facet-chip { padding: 4px 8px; border-radius: 3px; font-size: 12px; font-family: inherit; border: 1px solid var(--SmartThemeBorderColor); white-space: nowrap; }
+.acm-facet-chip:hover, .acm-facet-chip:focus-visible { box-shadow: 0 0 3px var(--SmartThemeEmColor); }
+.acm-facet-chip.active { border-color: var(--SmartThemeEmColor); color: var(--SmartThemeEmColor); box-shadow: 0 0 4px var(--SmartThemeEmColor); font-weight: bold; }
+.acm-facet-foot { justify-content: space-between; font-size: 12px; opacity: .9; }
+.acm-facet-clear { padding: 4px 8px; border-radius: 3px; font-size: 12px; border: 1px solid var(--SmartThemeBorderColor); }
+.acm-facet-clear:hover, .acm-facet-clear:focus-visible { box-shadow: 0 0 3px var(--SmartThemeEmColor); }
+.acm-facet-sub { margin-left: 46px; }
+.acm-think-select { flex: 0 0 auto; width: 96px; max-width: 32vw; padding: 4px 2px; font-size: 12px; font-family: inherit; }
+.acm-think-select:focus { box-shadow: 0 0 3px var(--SmartThemeEmColor); outline: none; }
+
+/* fixed.15 原生模型下拉分类面板：接管原生 select，面板内滚动不带动外层 */
+#acm-native-model-panel { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); font-family: inherit; }
+#acm-native-model-panel[hidden] { display: none; }
+.acm-native-sheet { width: min(560px, calc(100vw - 16px)); max-height: 84dvh; display: flex; flex-direction: column; background: var(--SmartThemeBlurTintColor, #222); color: var(--SmartThemeBodyColor, #eee); border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 10px; box-sizing: border-box; }
+.acm-native-head { display: flex; align-items: center; gap: 8px; }
+.acm-native-head b { flex: 1; min-width: 0; }
+.acm-native-close { flex: 0 0 auto; padding: 4px 10px; border-radius: 3px; border: 1px solid var(--SmartThemeBorderColor); }
+.acm-native-close:hover { box-shadow: 0 0 3px var(--SmartThemeEmColor); }
+#acm-native-model-search { width: 100%; margin: 8px 0 2px; box-sizing: border-box; }
+#acm-native-model-list { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable; min-height: 120px; border: 1px solid var(--SmartThemeBorderColor); border-radius: 4px; padding: 4px; margin-top: 4px; }
+#acm-native-model-list::-webkit-scrollbar { width: 10px; }
+#acm-native-model-list::-webkit-scrollbar-thumb { background: var(--SmartThemeBorderColor); border-radius: 5px; }
+.acm-native-row { cursor: pointer; }
+.acm-native-row:hover { box-shadow: inset 0 0 0 1px var(--SmartThemeEmColor); }
+.acm-native-row.current .api-config-model-row-name { color: var(--SmartThemeEmColor); font-weight: bold; }
+.acm-native-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
+.acm-native-sheet { max-height: calc(100dvh - 16px); }
+#acm-native-model-list { flex: 1 1 auto; min-height: 80px; }
+.acm-native-foot .acm-native-raw { flex: 0 0 auto; white-space: nowrap; padding: 4px 8px; border-radius: 3px; border: 1px solid var(--SmartThemeBorderColor); }
+#acm-native-model-facets { flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+#acm-native-model-panel { align-items: flex-start; padding: 8px; box-sizing: border-box; }
+.acm-native-sheet { max-height: calc(100vh - 16px); }

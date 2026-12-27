@@ -46,7 +46,7 @@ const SOURCE_SECRET_KEYS = {
 // 扩展信息
 const EXTENSION_INFO = {
     name: 'API配置管理器',
-    version: '1.3.1-fixed.14',
+    version: '1.3.1-fixed.15',
     author: 'Lorenzzz-Elio, fixed by nekomuse97',
     repository: 'https://github.com/nekomuse97/api-config-manager-fixed'
 };
@@ -84,7 +84,8 @@ const defaultSettings = {
     configs: [],
     collapsedGroups: {},
     groupSnapshots: [], // 分组快照：只存分组归属，可多份，随时一键恢复原始杂乱分组
-    clipboardStash: '' // 剪切板暂存，持久保存，断网刷新不丢
+    clipboardStash: '', // 剪切板暂存，持久保存，断网刷新不丢
+    favModels: [] // 星标常用模型（完整原名），存服务器 settings 跨设备同步，模型列表置顶
 };
 
 // 内置地址模板（2026-12-21 查官方文档）：群友只发 key 时选模板贴 key 保存
@@ -217,6 +218,8 @@ function clearFetchedModels() {
     $('#api-config-model-picker').hide();
     $('#api-config-model-list').empty();
     $('#api-config-model-search').val('');
+    modelPrimaryCat = 'all'; modelFamilyFilter = '';
+    $('#api-config-model-facets').empty();
 }
 
 // fixed.9 模型列表自动分组（不是收藏/Pin）：按模型名标识分段插分隔条，滑长列表好定位。
@@ -273,25 +276,239 @@ function modelPrefixLabel(model) {
     return '';
 }
 
+// fixed.15 模型分类筛选：卡站一串模型名按 家族/渠道/上下文/防外审/思考档/工具 解析成 chips 组合筛。
+// 解析不了归「其他」不丢；选中写入仍是完整原名，不改名不截断。
+// 一级分类（sir 定版）：全部/常用/原生1M支持工具/单U/单U支持工具/防外审；
+// 思考档只在「原生1M支持工具」下二级展开，家族一行可与一级组合。
+const MODEL_PRIMARY_CATS = [
+    { key: 'all', label: '全部' },
+    { key: 'fav', label: '常用' },
+    { key: 'native', label: '原生1M支持工具' },
+    { key: 'singleu', label: '单U' },
+    { key: 'singleu-tool', label: '单U支持工具' },
+    { key: 'guard', label: '防外审' },
+];
+const MODEL_THINK_ORDER = ['默认', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+const MODEL_FAMILY_ORDER = ['hydrogen', 'helium', '3.6-flash', '3.8-flash', 'Gemini', 'GPT', 'Claude', 'DS', 'Kimi', 'GLM', 'Qwen', 'Grok', '其他'];
+let modelPrimaryCat = 'all';
+let modelFamilyFilter = '';
+function parseModelFacets(model) {
+    const m = String(model || '');
+    const low = m.toLowerCase();
+    let family = '其他';
+    if (/hydrogen/.test(low)) family = 'hydrogen';
+    else if (/helium/.test(low)) family = 'helium';
+    else if (/(^|[^0-9])3[.\-_]6(?![0-9])/.test(low)) family = '3.6-flash';
+    else if (/(^|[^0-9])3[.\-_]8(?![0-9])/.test(low)) family = '3.8-flash';
+    else family = modelFamilyLabel(m);
+    const channel = m.includes('单u') || /单\s*u/i.test(m) ? '单u' : (m.includes('原生') ? '原生' : '其他');
+    const context = /100k/i.test(m) ? '100k' : (/1m/i.test(m) ? '1M' : '其他');
+    const guard = m.includes('防外审') ? '防外审' : '非防外审';
+    const thinkHit = low.match(/(?:^|[-_/])(minimal|low|medium|high|xhigh)(?=[-_/]|$)/);
+    const think = thinkHit ? thinkHit[1] : '默认';
+    const tool = m.includes('不支持工具') ? '不支持工具' : (m.includes('支持工具') ? '支持工具' : '未知');
+    return { family, channel, context, guard, think, tool };
+}
+function getFavModels() {
+    const list = extension_settings?.[MODULE_NAME]?.favModels;
+    return Array.isArray(list) ? list.filter(x => typeof x === 'string' && x) : [];
+}
+function setFavModel(model, on) {
+    if (!extension_settings[MODULE_NAME]) extension_settings[MODULE_NAME] = { ...defaultSettings };
+    const cur = getFavModels();
+    extension_settings[MODULE_NAME].favModels = on ? [...new Set([...cur, model])] : cur.filter(x => x !== model);
+    saveSettingsDebounced(); // 服务器 settings，跨设备同步
+}
+function modelInPrimaryCat(model, cat, favSet) {
+    const f = parseModelFacets(model);
+    switch (cat) {
+        case 'fav': return favSet.has(model);
+        case 'native': return f.channel === '原生' && f.context === '1M' && f.tool === '支持工具';
+        case 'singleu': return f.channel === '单u';
+        case 'singleu-tool': return f.channel === '单u' && f.tool === '支持工具';
+        case 'guard': return f.guard === '防外审';
+        default: return true;
+    }
+}
+function modelMatchesFacets(model, favSet) {
+    if (!modelInPrimaryCat(model, modelPrimaryCat, favSet)) return false;
+    const f = parseModelFacets(model);
+    if (modelFamilyFilter && f.family !== modelFamilyFilter) return false;
+    return true;
+}
+function renderModelFacets(favSet) {
+    const box = $('#api-config-model-facets');
+    if (!box.length) return;
+    if (!fetchedModels.length) { box.empty(); return; }
+    const chip = (cls, attrs, label, n, active) =>
+        `<button type="button" class="menu_button acm-facet-chip ${cls}${active ? ' active' : ''}" ${attrs} aria-pressed="${!!active}">${escHtml(label)}<span class="acm-chip-count">${n}</span></button>`;
+    let html = '<div class="acm-facet-row"><span class="acm-facet-label">分类</span>'
+        + MODEL_PRIMARY_CATS.map(c => chip('acm-cat-chip', `data-cat="${c.key}"`, c.label,
+            fetchedModels.filter(m => modelInPrimaryCat(m, c.key, favSet)).length,
+            modelPrimaryCat === c.key)).join('')
+        + '</div>';
+    // 家族一行，与一级组合
+    const famCounts = {};
+    for (const m of fetchedModels) { const f = parseModelFacets(m).family; famCounts[f] = (famCounts[f] || 0) + 1; }
+    const fams = Object.keys(famCounts).sort((a, b) =>
+        (MODEL_FAMILY_ORDER.indexOf(a) < 0 ? 99 : MODEL_FAMILY_ORDER.indexOf(a))
+        - (MODEL_FAMILY_ORDER.indexOf(b) < 0 ? 99 : MODEL_FAMILY_ORDER.indexOf(b)) || a.localeCompare(b));
+    if (fams.length > 1) {
+        html += '<div class="acm-facet-row"><span class="acm-facet-label">家族</span>'
+            + fams.map(f => chip('acm-family-chip', `data-family="${escHtml(f)}"`, f, famCounts[f], modelFamilyFilter === f)).join('')
+            + '</div>';
+    }
+    const active = modelPrimaryCat !== 'all' || modelFamilyFilter;
+    html += `<div class="acm-facet-row acm-facet-foot"><span id="api-config-model-count"></span>`
+        + (active ? '<button type="button" class="menu_button acm-facet-clear">✕ 清除筛选</button>' : '')
+        + '</div>';
+    box.html(html);
+}
+
+// 同前缀合并：只差思考档的模型合成一行，行内下拉选档（DSH 思考强度同款），
+// 显示省略重复前缀；星标/写入按具体档位完整原名记。
+function modelBaseName(model) {
+    return String(model || '').replace(/-(minimal|low|medium|high|xhigh)(?=-)/i, '');
+}
+function modelShortLabel(model) {
+    const base = modelBaseName(model);
+    const f = parseModelFacets(model);
+    if (['hydrogen', 'helium', '3.6-flash', '3.8-flash'].includes(f.family)) {
+        const suffix = [f.channel !== '其他' ? f.channel : '', f.context !== '其他' ? f.context : '',
+            f.guard === '防外审' ? '防外审' : '', f.tool === '支持工具' ? '支持工具' : (f.tool === '不支持工具' ? '不支持工具' : '')]
+            .filter(Boolean).join('');
+        return `${f.family} · ${suffix}`;
+    }
+    return base;
+}
+function groupModelVariants(models) {
+    const groups = new Map();
+    for (const m of models) {
+        const base = modelBaseName(m);
+        if (!groups.has(base)) groups.set(base, []);
+        groups.get(base).push(m);
+    }
+    return [...groups.values()].map(variants => variants.sort((a, b) =>
+        MODEL_THINK_ORDER.indexOf(parseModelFacets(a).think) - MODEL_THINK_ORDER.indexOf(parseModelFacets(b).think)));
+}
+
+// fixed.15 接管原生酒馆模型下拉：点开原生 select 换分类面板，option 列表是数据源，
+// 选中写回原生 select value 并触发 input/change 让酒馆真正切换，完整原名。
+let acmNativeSelect = null;
+let acmNativeCat = 'all';
+let acmNativeFamily = '';
+let acmNativeBypass = false;
+function acmNativeModels() {
+    if (!acmNativeSelect) return [];
+    return [...new Set([...acmNativeSelect.options].map(o => o.value).filter(Boolean))];
+}
+function ensureNativePanel() {
+    if (document.getElementById('acm-native-model-panel')) return;
+    const panel = document.createElement('div');
+    panel.id = 'acm-native-model-panel';
+    panel.hidden = true;
+    panel.innerHTML = `<div class="acm-native-sheet" role="dialog" aria-label="选择模型">
+        <div class="acm-native-head"><b>选择模型</b><button type="button" class="menu_button acm-native-close" title="关闭">×</button></div>
+        <input type="text" id="acm-native-model-search" class="text_pole" placeholder="搜索过滤模型（例如: helium）">
+        <div id="acm-native-model-facets"></div>
+        <div id="acm-native-model-list"></div>
+        <div class="acm-native-foot"><span id="acm-native-model-count"></span><button type="button" class="menu_button acm-native-raw">用原生下拉</button></div>
+    </div>`;
+    document.body.appendChild(panel);
+}
+function closeNativePanel() {
+    const panel = document.getElementById('acm-native-model-panel');
+    if (panel) panel.hidden = true;
+}
+function applyNativeModel(model) {
+    if (!acmNativeSelect || !model) return;
+    acmNativeSelect.value = model;
+    acmNativeSelect.dispatchEvent(new Event('input', { bubbles: true }));
+    acmNativeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    if (window.jQuery) window.jQuery(acmNativeSelect).trigger('change');
+    closeNativePanel();
+}
+function renderNativePanel() {
+    ensureNativePanel();
+    const models = acmNativeModels();
+    const favSet = new Set(getFavModels());
+    const kw = (document.getElementById('acm-native-model-search')?.value || '').trim().toLowerCase();
+    const chip = (cls, attrs, label, n, active) =>
+        `<button type="button" class="menu_button acm-facet-chip ${cls}${active ? ' active' : ''}" ${attrs} aria-pressed="${!!active}">${escHtml(label)}<span class="acm-chip-count">${n}</span></button>`;
+    let facets = '<div class="acm-facet-row"><span class="acm-facet-label">分类</span>'
+        + MODEL_PRIMARY_CATS.map(c => chip('acm-native-cat', `data-cat="${c.key}"`, c.label,
+            models.filter(m => modelInPrimaryCat(m, c.key, favSet)).length, acmNativeCat === c.key)).join('') + '</div>';
+    const famCounts = {};
+    for (const m of models) { const f = parseModelFacets(m).family; famCounts[f] = (famCounts[f] || 0) + 1; }
+    const fams = Object.keys(famCounts).sort((a, b) =>
+        (MODEL_FAMILY_ORDER.indexOf(a) < 0 ? 99 : MODEL_FAMILY_ORDER.indexOf(a))
+        - (MODEL_FAMILY_ORDER.indexOf(b) < 0 ? 99 : MODEL_FAMILY_ORDER.indexOf(b)) || a.localeCompare(b));
+    if (fams.length > 1) {
+        facets += '<div class="acm-facet-row"><span class="acm-facet-label">家族</span>'
+            + fams.map(f => chip('acm-native-family', `data-family="${escHtml(f)}"`, f, famCounts[f], acmNativeFamily === f)).join('') + '</div>';
+    }
+    document.getElementById('acm-native-model-facets').innerHTML = facets;
+    const filtered = models.filter(m => (!kw || m.toLowerCase().includes(kw))
+        && modelInPrimaryCat(m, acmNativeCat, favSet)
+        && (!acmNativeFamily || parseModelFacets(m).family === acmNativeFamily));
+    document.getElementById('acm-native-model-count').textContent = `显示 ${filtered.length} / ${models.length} 个`;
+    const current = acmNativeSelect?.value || '';
+    const rowHtml = variants => {
+        const chosen = variants.includes(current) ? current
+            : (variants.find(m => favSet.has(m)) || variants.find(m => parseModelFacets(m).think === '默认') || variants[0]);
+        const isFav = favSet.has(chosen);
+        const thinkSelect = variants.length > 1
+            ? `<select class="acm-native-think acm-think-select text_pole" title="思考强度，选档即选中对应模型" aria-label="思考强度">${variants.map(m => `<option value="${escHtml(m)}"${m === chosen ? ' selected' : ''}>${escHtml(parseModelFacets(m).think)}</option>`).join('')}</select>`
+            : '';
+        return `<div class="api-config-model-row acm-native-row${variants.includes(current) ? ' current' : ''}" data-model="${escHtml(chosen)}"><span class="api-config-model-row-name" title="${escHtml(chosen)}">${escHtml(modelShortLabel(chosen))}</span>${thinkSelect}<button type="button" class="menu_button acm-native-star${isFav ? ' pinned' : ''}" data-model="${escHtml(chosen)}" title="${isFav ? '取消星标' : '星标常用'}">${isFav ? '★' : '☆'}</button></div>`;
+    };
+    const groups = groupModelVariants(filtered);
+    const favGroups = groups.filter(v => v.some(m => favSet.has(m)));
+    const favModels = new Set(favGroups.flat());
+    const restGroups = groups.filter(v => !v.some(m => favModels.has(m)));
+    const sep = (label, n) => `<div class="acm-model-sep">--- ${escHtml(label)} ---<span class="acm-model-sep-count">${n}</span></div>`;
+    let html = '';
+    if (favGroups.length) html += sep('★ 常用', favModels.size) + favGroups.map(rowHtml).join('');
+    html += restGroups.map(rowHtml).join('');
+    document.getElementById('acm-native-model-list').innerHTML = html || '<small>没有匹配的模型</small>';
+}
+function openNativePanel(selectEl) {
+    acmNativeSelect = selectEl;
+    ensureNativePanel();
+    document.getElementById('acm-native-model-panel').hidden = false;
+    renderNativePanel();
+    document.getElementById('acm-native-model-search')?.focus({ preventScroll: true });
+}
+
 function renderModelPicker() {
     const kw = ($('#api-config-model-search').val() || '').trim().toLowerCase();
     const pinned = parseModels($('#api-config-model').val());
-    const all = fetchedModels.filter(m => !kw || m.toLowerCase().includes(kw));
+    const favs = getFavModels();
+    const isFav = m => pinned.includes(m) || favs.includes(m);
+    const favSet = new Set([...pinned, ...favs]);
+    renderModelFacets(favSet);
+    const all = fetchedModels.filter(m => (!kw || m.toLowerCase().includes(kw)) && modelMatchesFacets(m, favSet));
+    $('#api-config-model-count').text(`显示 ${all.length} / ${fetchedModels.length} 个`);
     const list = all.slice(0, 300); // 长列表封顶渲染，搜关键词缩小范围，不一次铺几千行卡死手机
     const box = $('#api-config-model-list');
     if (!list.length) { box.html('<small>没有匹配的模型</small>'); return; }
-    const rowHtml = m => {
-        const isPinned = pinned.includes(m);
-        // 模型名右边 ☆/★ 收藏切换：★=收藏（进配置卡片，可在卡片一键切换应用，只换模型不换URL/key）
-        return `<div class="api-config-model-row"><span class="api-config-model-row-name">${escHtml(m)}</span><button class="menu_button api-config-model-pin${isPinned ? ' pinned' : ''}" data-model="${escHtml(m)}" title="${isPinned ? '取消收藏' : '收藏到本配置，卡片上可一键切换'}">${isPinned ? '★ 已收藏' : '☆ 收藏'}</button></div>`;
+    const rowHtml = variants => {
+        // 默认选中：已星标/已写入的档位优先，其次默认档，其次第一档
+        const chosen = variants.find(isFav) || variants.find(m => parseModelFacets(m).think === '默认') || variants[0];
+        const isPinned = isFav(chosen);
+        const thinkSelect = variants.length > 1
+            ? `<select class="acm-think-select text_pole" data-base="${escHtml(modelBaseName(chosen))}" title="思考强度，选档即选中对应模型" aria-label="思考强度">${variants.map(m => `<option value="${escHtml(m)}"${m === chosen ? ' selected' : ''}>${escHtml(parseModelFacets(m).think)}</option>`).join('')}</select>`
+            : '';
+        return `<div class="api-config-model-row" data-base="${escHtml(modelBaseName(chosen))}"><span class="api-config-model-row-name" title="${escHtml(chosen)}">${escHtml(modelShortLabel(chosen))}</span>${thinkSelect}<button class="menu_button api-config-model-pin${isPinned ? ' pinned' : ''}" data-model="${escHtml(chosen)}" title="${isPinned ? '取消收藏' : '收藏到本配置，卡片上可一键切换'}">${isPinned ? '★' : '☆'}</button></div>`;
     };
-    // 分段：★已收藏最前（只出现一次）；其余按家族分段，Gemini 家族内再按标识分子组；
-    // 识别不到家族归「其他」放最后。搜索过滤后无结果的段/子组不渲染分隔条。
+    const groupsHtml = models => groupModelVariants(models).map(rowHtml).join('');
+    // 分段：★已收藏最前（合并行任一档星标即整行置顶，只出现一次）；其余按家族分段。
     const sep = (label, n, sub) => `<div class="acm-model-sep${sub ? ' acm-model-subsep' : ''}">--- ${escHtml(label)} ---<span class="acm-model-sep-count">${n}</span></div>`;
     let html = '';
-    const pinnedList = list.filter(m => pinned.includes(m));
-    if (pinnedList.length) html += sep('★ 已收藏', pinnedList.length) + pinnedList.map(rowHtml).join('');
-    const rest = list.filter(m => !pinned.includes(m));
+    const favGroups = groupModelVariants(list).filter(v => v.some(isFav));
+    const favModels = new Set(favGroups.flat());
+    if (favGroups.length) html += sep('★ 已收藏', favModels.size) + favGroups.map(rowHtml).join('');
+    const rest = list.filter(m => !favModels.has(m));
     for (const fam of MODEL_FAMILIES.filter(f => f.label !== '其他')) {
         const items = rest.filter(m => modelFamilyLabel(m) === fam.label);
         if (!items.length) continue;
@@ -299,20 +516,20 @@ function renderModelPicker() {
         if (fam.label === 'Gemini') {
             for (const g of [...MODEL_GROUPS.map(x => x.label), '其他']) {
                 const sub = items.filter(m => modelGroupLabel(m) === g);
-                if (sub.length) html += sep(`Gemini · ${g}`, sub.length, true) + sub.map(rowHtml).join('');
+                if (sub.length) html += sep(`Gemini · ${g}`, sub.length, true) + groupsHtml(sub);
             }
         } else {
-            html += items.map(rowHtml).join('');
+            html += groupsHtml(items);
         }
     }
     const unknown = rest.filter(m => modelFamilyLabel(m) === '其他');
     const prefixLabels = [...new Set(unknown.map(modelPrefixLabel).filter(Boolean))];
     for (const label of prefixLabels) {
         const items = unknown.filter(m => modelPrefixLabel(m) === label);
-        if (items.length) html += sep(label, items.length) + items.map(rowHtml).join('');
+        if (items.length) html += sep(label, items.length) + groupsHtml(items);
     }
     const others = unknown.filter(m => !modelPrefixLabel(m));
-    if (others.length) html += sep('其他', others.length) + others.map(rowHtml).join('');
+    if (others.length) html += sep('其他', others.length) + groupsHtml(others);
     if (all.length > list.length) html += `<small>共 ${all.length} 个，只显示前 ${list.length} 个，搜索关键词缩小范围</small>`;
     box.html(html);
 }
@@ -459,6 +676,9 @@ function initSettings() {
     }
     if (!Array.isArray(extension_settings[MODULE_NAME].groupSnapshots)) {
         extension_settings[MODULE_NAME].groupSnapshots = [];
+    }
+    if (!Array.isArray(extension_settings[MODULE_NAME].favModels)) {
+        extension_settings[MODULE_NAME].favModels = [];
     }
 
     // 兼容旧配置结构
@@ -2150,9 +2370,10 @@ async function createUI() {
                                 </div>
                                 <div id="api-config-model-picker" style="display: none;">
                                     <input type="text" id="api-config-model-search" placeholder="搜索过滤模型（例如: helium）" class="text_pole">
+                                    <div id="api-config-model-facets"></div>
                                     <div id="api-config-model-list"></div>
                                 </div>
-                                <small>获取模型后按家族分段（Gemini 内再分 3.6/3.8/4he/4hy/4a/4c），模型名右边 ☆ 点成 ★ 收藏到本配置；收藏的模型在下方卡片上一键切换，只换模型不换 URL/key，不用重拉列表。</small>
+                                <small>获取模型后按分类（原生1M支持工具/单U/单U支持工具/防外审，同前缀合并行内下拉选思考档）+家族+搜索组合筛选；模型名右边 ☆ 点成 ★ 星标常用（置顶、跨设备同步）并收藏到本配置，卡片上一键切换，只换模型不换 URL/key。</small>
                                 <input type="text" id="api-config-note" placeholder="站点备注小字 (可选，例如: 新鲜鸡蛋/易死)" class="text_pole">
                                 <input type="text" id="api-config-rpm" placeholder="RPM标签 (可选，例如: 3；留空从分组名/备注识别3RPM，应用时自动写PVP重试间隔)" class="text_pole">
                                 <label class="checkbox_label"><input type="checkbox" id="api-config-favorite"> 收藏（置顶收纳区）</label>
@@ -2358,9 +2579,76 @@ function bindEvents() {
     $(document).on('click.acmApp', '.api-config-model-pin', function() {
         const model = $(this).data('model');
         let pinned = parseModels($('#api-config-model').val());
-        pinned = pinned.includes(model) ? pinned.filter(m => m !== model) : [...pinned, model];
+        const turningOn = !(pinned.includes(model) || getFavModels().includes(model));
+        pinned = turningOn ? [...new Set([...pinned, model])] : pinned.filter(m => m !== model);
+        $('#api-config-model').val(pinned.join(', ')); // 完整原名写入，不改名不截断
+        setFavModel(model, turningOn);
+        renderModelPicker();
+    });
+    // 思考强度下拉：选档即选中对应完整模型名写入配置（同前缀旧档位换掉，不叠加）
+    $(document).on('change.acmApp', '.acm-think-select', function() {
+        const model = $(this).val();
+        const base = modelBaseName(model);
+        let pinned = parseModels($('#api-config-model').val()).filter(m => modelBaseName(m) !== base);
+        pinned = [...pinned, model];
         $('#api-config-model').val(pinned.join(', '));
         renderModelPicker();
+    });
+    // 一级分类/家族 chips：再点取消，组合筛选；清除一键还原
+    $(document).on('click.acmApp', '.acm-cat-chip', function() {
+        const cat = $(this).data('cat');
+        modelPrimaryCat = modelPrimaryCat === cat ? 'all' : cat;
+        renderModelPicker();
+    });
+    $(document).on('click.acmApp', '.acm-family-chip', function() {
+        const fam = $(this).data('family');
+        modelFamilyFilter = modelFamilyFilter === fam ? '' : fam;
+        renderModelPicker();
+    });
+    $(document).on('click.acmApp', '.acm-facet-clear', function() {
+        modelPrimaryCat = 'all'; modelFamilyFilter = '';
+        renderModelPicker();
+    });
+    // 原生模型下拉接管：点开换分类面板（option<=1 或点过「用原生下拉」放行原生）
+    $(document).on('mousedown.acmApp', 'select[id^="model_"][id$="_select"]', function(e) {
+        if (acmNativeBypass) { acmNativeBypass = false; return; }
+        const values = [...this.options].map(o => o.value).filter(Boolean);
+        if (values.length <= 1) return;
+        e.preventDefault();
+        openNativePanel(this);
+    });
+    $(document).on('click.acmApp', '#acm-native-model-panel', function(e) {
+        if (e.target === this) closeNativePanel(); // 点外部关
+    });
+    $(document).on('click.acmApp', '.acm-native-close', closeNativePanel);
+    $(document).on('click.acmApp', '.acm-native-raw', function() {
+        const sel = acmNativeSelect;
+        closeNativePanel();
+        if (sel) { acmNativeBypass = true; sel.focus(); sel.click(); }
+    });
+    $(document).on('input.acmApp', '#acm-native-model-search', renderNativePanel);
+    $(document).on('click.acmApp', '.acm-native-cat', function() {
+        const cat = $(this).data('cat');
+        acmNativeCat = acmNativeCat === cat ? 'all' : cat;
+        renderNativePanel();
+    });
+    $(document).on('click.acmApp', '.acm-native-family', function() {
+        const fam = $(this).data('family');
+        acmNativeFamily = acmNativeFamily === fam ? '' : fam;
+        renderNativePanel();
+    });
+    $(document).on('change.acmApp', '.acm-native-think', function() {
+        applyNativeModel($(this).val()); // 选思考档即选中对应完整模型
+    });
+    $(document).on('click.acmApp', '.acm-native-star', function(e) {
+        e.stopPropagation();
+        const model = $(this).data('model');
+        setFavModel(model, !getFavModels().includes(model));
+        renderNativePanel();
+    });
+    $(document).on('click.acmApp', '.acm-native-row', function(e) {
+        if ($(e.target).closest('select,button').length) return;
+        applyNativeModel($(this).data('model'));
     });
 
     // 重复key检测 + 多选批量删 + 快照导出/恢复
