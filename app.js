@@ -46,7 +46,7 @@ const SOURCE_SECRET_KEYS = {
 // 扩展信息
 const EXTENSION_INFO = {
     name: 'API配置管理器',
-    version: '1.3.1-fixed.15',
+    version: '1.3.1-fixed.16',
     author: 'Lorenzzz-Elio, fixed by nekomuse97',
     repository: 'https://github.com/nekomuse97/api-config-manager-fixed'
 };
@@ -85,7 +85,9 @@ const defaultSettings = {
     collapsedGroups: {},
     groupSnapshots: [], // 分组快照：只存分组归属，可多份，随时一键恢复原始杂乱分组
     clipboardStash: '', // 剪切板暂存，持久保存，断网刷新不丢
-    favModels: [] // 星标常用模型（完整原名），存服务器 settings 跨设备同步，模型列表置顶
+    favModels: [], // 星标常用模型（完整原名），存服务器 settings 跨设备同步，模型列表置顶
+    moduleOpen: {}, // fixed.16 模块折叠状态（默认全折叠，展开记住，服务器同步）
+    favSelected: '' // fixed.16 收藏区当前选中渠道身份
 };
 
 // 内置地址模板（2026-12-21 查官方文档）：群友只发 key 时选模板贴 key 保存
@@ -115,7 +117,7 @@ function fmtTime(ts) {
 function healthBadge(config) {
     const h = config.health;
     if (!h || !h.status) return '';
-    const map = { alive: ['🟢 活', '#2e7d32'], dead: ['🔴 死链', '#c62828'], unknown: ['🟡 未知', '#ef6c00'] };
+    const map = { alive: ['● 活', '#2e7d32'], dead: ['● 死链', '#c62828'], unknown: ['● 未知', '#ef6c00'] };
     const [label, color] = map[h.status] || map.unknown;
     return `<span class="api-config-health" style="color:${color}">${label}${h.checkedAt ? ' ' + fmtTime(h.checkedAt) : ''}${h.detail ? ' ' + escHtml(h.detail) : ''}</span>`;
 }
@@ -639,21 +641,26 @@ async function setSourceSecretIfProvided(source, configName, value, config, keyE
     const secrets = Array.isArray(secret_state?.[secretKey]) ? secret_state[secretKey] : [];
     const hasKnownSecret = knownId ? secrets.some(s => s?.id === knownId) : false;
 
-    if (hasKnownSecret) {
-        if (rotateSecret) {
-            await rotateSecret(secretKey, knownId);
-        }
-        return;
+    let id = null;
+    if (hasKnownSecret && rotateSecret) {
+        await rotateSecret(secretKey, knownId);
+        await readSecretState();
+        const act = (secret_state?.[secretKey] || []).find(x => x.active);
+        if (act?.id === knownId) id = knownId;
+        // knownId 可能已不是这条 key（换key后旧id残留/轮换没生效）：不认，落到按值找/新写
     }
-
-    const id = await ensureSecretActive(secretKey, value, label);
-    if (!id) return;
+    if (!id) id = await ensureSecretActive(secretKey, value, label);
+    if (!id) return null;
+    await readSecretState();
+    const activeNow = (secret_state?.[secretKey] || []).find(x => x.active);
+    if (activeNow?.id !== id) return null; // 没真切过去，交上层报错回滚标记
 
     if (keyEntry) keyEntry.secretId = id;
     if (!config.secretIds || typeof config.secretIds !== 'object') {
         config.secretIds = {};
     }
     config.secretIds[secretKey] = id;
+    return id;
 }
 
 // 初始化扩展设置
@@ -679,6 +686,12 @@ function initSettings() {
     }
     if (!Array.isArray(extension_settings[MODULE_NAME].favModels)) {
         extension_settings[MODULE_NAME].favModels = [];
+    }
+    if (!extension_settings[MODULE_NAME].moduleOpen || typeof extension_settings[MODULE_NAME].moduleOpen !== 'object') {
+        extension_settings[MODULE_NAME].moduleOpen = {};
+    }
+    if (typeof extension_settings[MODULE_NAME].favSelected !== 'string') {
+        extension_settings[MODULE_NAME].favSelected = '';
     }
 
     // 兼容旧配置结构
@@ -752,11 +765,12 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
         }
 
         const source = normalizeSource(rawSource);
+        const prevActiveConfig = extension_settings[MODULE_NAME].activeConfig;
         setChatCompletionSource(source);
 
         if (source === CHAT_COMPLETION_SOURCES.CUSTOM) {
             const customUrl = (typeof config.customUrl === 'string' ? config.customUrl : config.url) || '';
-            $('#custom_api_url_text').val(customUrl).trigger('input');
+            $('#custom_api_url_text').val(customUrl).trigger('input').trigger('change');
             if (typeof oai_settings !== 'undefined') {
                 oai_settings.custom_url = customUrl;
             }
@@ -770,7 +784,29 @@ async function applyConfig(config, modelOverride, keyIndexOverride) {
             : (keys[config.activeKeyIndex] ? config.activeKeyIndex : 0);
         const keyEntry = keys[keyIdx];
         if (keyEntry) { config.keys = keys; config.activeKeyIndex = keyIdx; config.key = keyEntry.value; }
-        await setSourceSecretIfProvided(source, config.name, keyEntry ? keyEntry.value : config.key, config, keyEntry);
+        const targetKey = keyEntry ? keyEntry.value : config.key;
+        const secretId = targetKey ? await setSourceSecretIfProvided(source, config.name, targetKey, config, keyEntry) : null;
+        const models0 = getConfigModels(config);
+        const chosenModel0 = (modelOverride && models0.includes(modelOverride)) ? modelOverride : (modelOverride || models0[0] || '');
+        if (chosenModel0) setPreferredModel(chosenModel0, config.name, source);
+        // 写后读回校验：URL/key/模型三项与目标一致才标生效中，不一致回滚标记+报错说清哪项
+        const fails = [];
+        if (source === CHAT_COMPLETION_SOURCES.CUSTOM) {
+            const wantUrl = (typeof config.customUrl === 'string' ? config.customUrl : config.url) || '';
+            const gotUrl = $('#custom_api_url_text').val() || '';
+            if (normalizeStationUrl(gotUrl) !== normalizeStationUrl(wantUrl)) fails.push(`URL没切（原生还是 ${gotUrl || '空'}，目标 ${wantUrl || '空'}）`);
+        }
+        if (targetKey && !secretId) fails.push('key没切（原生密钥还是上一站的）');
+        if (chosenModel0) {
+            const gotModel = $('#custom_model_id').val() || $(getModelSelectSelector(source)).val() || oai_settings?.[SOURCE_MODEL_SETTING_KEYS[source]] || '';
+            if (gotModel !== chosenModel0) fails.push(`模型没切（原生还是 ${gotModel || '空'}，目标 ${chosenModel0}）`);
+        }
+        if (fails.length) {
+            extension_settings[MODULE_NAME].activeConfig = prevActiveConfig;
+            saveSettingsDebounced(); renderConfigList();
+            toastr.error(`「${config.name}」没真切换：${fails.join('；')}。生效标记已回滚，未连接。`, 'API配置管理器', { timeOut: 15000 });
+            return;
+        }
         extension_settings[MODULE_NAME].activeConfig = { name: config.name, url: config.customUrl || config.url || '', keyTail: keyEntry ? keyTail(keyEntry.value) : '', at: Date.now() };
 
         config.lastUsedAt = Date.now();
@@ -866,7 +902,7 @@ function setPreferredModel(modelName, configName, source) {
         }
 
         if (normalized === CHAT_COMPLETION_SOURCES.CUSTOM) {
-            $('#custom_model_id').val(modelName).trigger('input');
+            $('#custom_model_id').val(modelName).trigger('input').trigger('change');
         }
 
         // 检查下拉列表中是否有该模型
@@ -1185,6 +1221,10 @@ async function saveNewConfig() {
     renderKeyRows([]);
     refreshGroupOptions();
     renderConfigList();
+    if (config.favorite) { // 编辑/保存收藏渠道后回收藏区定位该标签
+        extension_settings[MODULE_NAME].favSelected = configIdentity(config);
+        setAcmModule('fav', true);
+    }
     if (applyAfterSave) {
         await applyConfig(config);
     }
@@ -2082,34 +2122,83 @@ async function deleteSecretEntries(list, op) {
     await renderDuplicateKeys();
 }
 
-// fixed.9 收藏渠道快速切换条（顶部）：收藏配置横排，点一下应用 URL+key+当前模型；原收藏置顶区保留在列表里
+// fixed.16 收藏区独立模块：合并顶部快捷条与下方重复收藏卡片，只留一份。
+// 顶部渠道标签横滚点选（只选不应用防误触），标签旁 ▶ 直达应用；下方单卡含全部功能。
+let acmFavSearch = '';
+function acmModuleOpen(name) { return !!(extension_settings[MODULE_NAME].moduleOpen || {})[name]; }
+function setAcmModule(name, open, save = true) {
+    const st = extension_settings[MODULE_NAME];
+    if (!st.moduleOpen || typeof st.moduleOpen !== 'object') st.moduleOpen = {};
+    st.moduleOpen[name] = !!open;
+    $(`.acm-module-head[data-module="${name}"]`).attr('aria-expanded', open ? 'true' : 'false')
+        .find('.acm-module-arrow').text(open ? '▾' : '▸');
+    $(`.acm-module-body[data-module-body="${name}"]`).prop('hidden', !open);
+    if (save) saveSettingsDebounced();
+    // 懒渲染：折叠时不渲染重内容，展开才渲染
+    if (open && name === 'fav') renderFavBar();
+    if (open && name === 'saved') renderConfigList();
+}
+function applyAcmModuleState() {
+    for (const name of ['fav', 'new', 'group', 'template', 'saved']) setAcmModule(name, acmModuleOpen(name), false);
+}
+function favWarning(config) {
+    const keys = getConfigKeys(config);
+    const k = keys[config.activeKeyIndex] || keys[0];
+    const disp = disposableInfo(k);
+    if (disp?.expired) return { level: 'bad', text: '一次性key已失效·换key' };
+    if (k?.dead) return { level: 'bad', text: 'key已失效·换key' };
+    if (config.health?.status === 'dead') return { level: 'bad', text: `死链${config.health.detail ? ' ' + config.health.detail : ''}·换key` };
+    const cd = cooldownInfo(k);
+    if (cd && !cd.expired) return { level: 'warn', text: `冷却中 剩${fmtRemain(cd.remainMs)}` };
+    if (disp?.soon) return { level: 'warn', text: `一次性key临期 剩${fmtRemain(disp.remainMs)}` };
+    if (config.health?.status === 'unknown') return { level: 'warn', text: `状态未知${config.health.detail ? ' ' + config.health.detail : ''}` };
+    return null;
+}
 function renderFavBar() {
     const bar = $('#acm-fav-bar');
     if (!bar.length) return;
-    const configs = extension_settings[MODULE_NAME].configs || [];
-    const active = extension_settings[MODULE_NAME].activeConfig;
-    const favs = configs.map((config, index) => ({ config, index })).filter(x => x.config.favorite);
-    const isFavActive = c => active && active.name === c.name && (!active.url || normalizeStationUrl(active.url) === normalizeStationUrl(c.customUrl || c.url || ''));
-    if (!favs.length) {
-        bar.html('<small class="acm-fav-empty">还没有收藏渠道。在下方配置卡片点 ☆ 收藏，卡站/Naoya/PG 就会出现在这里一键切换。</small>');
+    if (!acmModuleOpen('fav')) { // 折叠不渲染重内容，只更新标题计数/当前渠道
+        const cfgs = extension_settings[MODULE_NAME].configs || [];
+        const favs0 = cfgs.filter(c => c.favorite);
+        const act = extension_settings[MODULE_NAME].activeConfig;
+        const actFav = favs0.find(c => act && act.name === c.name);
+        $('#acm-fav-head-meta').text(favs0.length ? `(${favs0.length})${actFav ? ' · 当前：' + actFav.name : ''}` : '(0)');
         return;
     }
-    bar.html(favs.map(({ config, index }) => {
+    const configs = extension_settings[MODULE_NAME].configs || [];
+    const active = extension_settings[MODULE_NAME].activeConfig;
+    const isFavActive = c => active && active.name === c.name && (!active.url || normalizeStationUrl(active.url) === normalizeStationUrl(c.customUrl || c.url || ''));
+    let favs = configs.map((config, index) => ({ config, index })).filter(x => x.config.favorite);
+    // 排序：当前在用最前，其余最近使用降序
+    favs.sort((a, b) => (isFavActive(b.config) - isFavActive(a.config)) || ((b.config.lastUsedAt || 0) - (a.config.lastUsedAt || 0)));
+    const headMeta = $('#acm-fav-head-meta');
+    const activeFav = favs.find(x => isFavActive(x.config));
+    if (headMeta.length) headMeta.text(favs.length ? `(${favs.length})${activeFav ? ' · 当前：' + activeFav.config.name : ''}` : '(0)');
+    const card = $('#acm-fav-card');
+    if (!favs.length) {
+        bar.html('');
+        card.html('<small class="acm-fav-empty">还没有收藏渠道。去「已保存的配置」在卡片点 ☆ 收藏，常用站就会出现在这里，点标签看卡片、点 ▶ 直接应用。</small>');
+        return;
+    }
+    const kw = acmFavSearch.trim().toLowerCase();
+    const shown = kw ? favs.filter(x => (x.config.name + ' ' + getConfigModels(x.config).join(' ')).toLowerCase().includes(kw)) : favs;
+    let sel = shown.find(x => configIdentity(x.config) === extension_settings[MODULE_NAME].favSelected) || shown[0];
+    if (sel) extension_settings[MODULE_NAME].favSelected = configIdentity(sel.config);
+    bar.html(shown.length ? shown.map(({ config, index }) => {
         const isActive = isFavActive(config);
-        const model = config.model || getConfigModels(config)[0] || '未设模型';
-        const favKeys = getConfigKeys(config);
-        const favKey = favKeys[config.activeKeyIndex] || favKeys[0];
-        const dispInfo = disposableInfo(favKey);
-        const dispHtml = !dispInfo ? '' : dispInfo.unset
-            ? '<span class="acm-fav-disp">⏳一次性</span>'
-            : dispInfo.expired
-                ? `<span class="acm-fav-disp acm-disp-expired">⏳已失效·换key</span>`
-                : `<span class="acm-fav-disp${dispInfo.soon ? ' acm-disp-soon' : ''}">⏳剩${fmtRemain(dispInfo.remainMs)}</span>`;
-        return `<span class="acm-fav-chip${isActive ? ' active' : ''}${dispInfo?.expired ? ' disp-expired' : ''}">
-            <button type="button" class="menu_button acm-fav-quick" data-index="${index}" title="一键切换到 ${escHtml(config.name)}（URL+key+当前模型）">★ ${escHtml(config.name)}<span class="acm-fav-model">${escHtml(model)}</span>${dispHtml}${isActive ? '<span class="acm-fav-on">生效中</span>' : ''}</button>
-            <button type="button" class="menu_button acm-replace-key" data-index="${index}" title="同站填新 key 直达（保留URL/分组/收藏模型，旧key直接顶掉）">填新key</button>
+        const warn = favWarning(config);
+        const isSel = sel && sel.index === index;
+        return `<span class="acm-fav-chip${isActive ? ' active' : ''}${isSel ? ' selected' : ''}${warn ? ' warn-' + warn.level : ''}">
+            <button type="button" class="menu_button acm-fav-tab" data-index="${index}" aria-pressed="${isSel}" title="看「${escHtml(config.name)}」卡片（不应用）">${isActive ? '● ' : ''}${escHtml(config.name)}${warn ? `<span class="acm-fav-warn">⚠ ${escHtml(warn.text)}</span>` : ''}${isActive ? '<span class="acm-fav-on">当前在用</span>' : ''}</button>
+            <button type="button" class="menu_button acm-fav-quick" data-index="${index}" title="直接应用「${escHtml(config.name)}」（URL+key+当前模型）" aria-label="直接应用 ${escHtml(config.name)}">▶</button>
         </span>`;
-    }).join(''));
+    }).join('') : '<small class="acm-fav-empty">没搜到这个收藏渠道，换个词或清空搜索。</small>');
+    card.empty();
+    if (sel) {
+        const warn = favWarning(sel.config);
+        if (warn) card.append(`<div class="acm-fav-alert ${warn.level}">⚠ ${escHtml(warn.text)}<button type="button" class="menu_button acm-replace-key acm-fav-alert-key" data-index="${sel.index}">填新key</button></div>`);
+        card.append(buildConfigItem(sel.config, sel.index));
+    }
 }
 
 // 同站快速换 key（直达，不进编辑页不手动保存）：新 key 直接顶掉当前 key 一条，条数不变、旧 key 不留列表；
@@ -2152,6 +2241,7 @@ function renderConfigList() {
     acmPvpFoundCache = null;
     renderFavBar();
     const container = $('#api-config-list');
+    if (!acmModuleOpen('saved')) { container.empty(); return; } // 折叠不渲染重列表
     container.empty();
 
     const configs = extension_settings[MODULE_NAME].configs;
@@ -2161,14 +2251,7 @@ function renderConfigList() {
         return;
     }
 
-    // 收藏置顶收纳区，点一条应用
-    const favs = configs.map((config, index) => ({ config, index })).filter(x => x.config.favorite);
-    if (favs.length) {
-        container.append('<div class="api-config-group-header api-config-fav-header"><span>★ 收藏</span><span class="api-config-group-count">(' + favs.length + ')</span></div>');
-        const favContent = $('<div class="api-config-group-content"></div>');
-        favs.forEach(({ config, index }) => favContent.append(buildConfigItem(config, index)));
-        container.append(favContent);
-    }
+    // fixed.16 收藏只在收藏区模块一份，此处不再重复收藏卡片（分组内仍有该配置本体）
 
     // 按分组组织配置
     const grouped = {};
@@ -2274,16 +2357,9 @@ function cancelEditConfig() {
 }
 
 
-// fixed.9 三标签页：1新建API / 2分组 / 3常用模板。切页只显隐面板，表单 DOM 不动，填写不丢。
-function switchAcmTab(name) {
-    $('.acm-tab-btn').each(function () {
-        const on = $(this).data('acm-tab') === name;
-        $(this).toggleClass('active', on).attr('aria-selected', on ? 'true' : 'false');
-    });
-    $('.acm-tab-panel').each(function () {
-        $(this).prop('hidden', $(this).data('acm-panel') !== name);
-    });
-}
+// fixed.16 模块化：收藏/1新建API/2分组/3渠道模板/已保存，默认全折叠只剩标题，可多开，状态服务器同步。
+// 旧 switchAcmTab 调用（编辑/模板/选分组）改为展开对应模块，表单 DOM 不动填写不丢。
+function switchAcmTab(name) { setAcmModule(name, true); }
 function syncCurrentGroupLabel() {
     const g = ($('#api-config-group').val() || '').trim();
     $('#acm-current-group').text(g || '未选');
@@ -2324,17 +2400,18 @@ async function createUI() {
                         <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
                     </div>
                     <div class="inline-drawer-content">
-                        <div class="api-config-section acm-favbar-section">
-                            <h4>收藏渠道快速切换</h4>
-                            <div id="acm-fav-bar" class="acm-fav-bar"></div>
-                            <small>点站名直接应用该站 URL+key+当前模型，不用下滑找分组；中午 key 失效：剪切板暂存粘新 key 识别后选渠道直达，或点站旁「填新key」；旧 key 直接顶掉只留一条。</small>
+                        <div class="api-config-section acm-module acm-favbar-section">
+                            <button type="button" class="menu_button acm-module-head" data-module="fav" aria-expanded="false"><span class="acm-module-arrow">▸</span> ★ 收藏渠道 <span id="acm-fav-head-meta" class="acm-module-meta"></span></button>
+                            <div class="acm-module-body" data-module-body="fav" hidden>
+                            <input type="text" id="acm-fav-search" class="text_pole" placeholder="搜索收藏渠道/模型（收藏多时用）">
+                            <div id="acm-fav-bar" class="acm-fav-bar" role="tablist" aria-label="收藏渠道标签"></div>
+                            <div id="acm-fav-card"></div>
+                            <small>点标签只看卡片不应用，点标签旁 ▶ 直接应用该站 URL+key+当前模型；中午 key 失效点卡片「填新key」，旧 key 直接顶掉只留一条。</small>
+                            </div>
                         </div>
-                        <div class="acm-tabs" role="tablist" aria-label="API配置管理器分页">
-                            <button type="button" class="menu_button acm-tab-btn active" data-acm-tab="new" role="tab" aria-selected="true">1 新建API</button>
-                            <button type="button" class="menu_button acm-tab-btn" data-acm-tab="group" role="tab" aria-selected="false">2 分组</button>
-                            <button type="button" class="menu_button acm-tab-btn" data-acm-tab="template" role="tab" aria-selected="false">3 常用模板</button>
-                        </div>
-                        <div class="acm-tab-panel" data-acm-panel="new">
+                        <div class="api-config-section acm-module">
+                            <button type="button" class="menu_button acm-module-head" data-module="new" aria-expanded="false"><span class="acm-module-arrow">▸</span> 1 新建API</button>
+                            <div class="acm-module-body" data-module-body="new" hidden>
                         <div class="api-config-section">
                             <h4>剪切板暂存</h4>
                             <textarea id="api-config-stash" class="text_pole" rows="4" placeholder="把 DC 复制的整段粘这里，自动认 url 和 key；人工加码的在这里手动选字。内容持久保存，断网刷新不丢。"></textarea>
@@ -2376,7 +2453,7 @@ async function createUI() {
                                 <small>获取模型后按分类（原生1M支持工具/单U/单U支持工具/防外审，同前缀合并行内下拉选思考档）+家族+搜索组合筛选；模型名右边 ☆ 点成 ★ 星标常用（置顶、跨设备同步）并收藏到本配置，卡片上一键切换，只换模型不换 URL/key。</small>
                                 <input type="text" id="api-config-note" placeholder="站点备注小字 (可选，例如: 新鲜鸡蛋/易死)" class="text_pole">
                                 <input type="text" id="api-config-rpm" placeholder="RPM标签 (可选，例如: 3；留空从分组名/备注识别3RPM，应用时自动写PVP重试间隔)" class="text_pole">
-                                <label class="checkbox_label"><input type="checkbox" id="api-config-favorite"> 收藏（置顶收纳区）</label>
+                                <label class="checkbox_label"><input type="checkbox" id="api-config-favorite"> 收藏（进收藏区标签）</label>
                                 <label class="checkbox_label"><input type="checkbox" id="api-config-apply-after-save" checked> 保存后立即应用（切换URL+key并连接）</label>
                                 <div class="flex-container flexGap5 button-container">
                                     <button id="api-config-save" class="menu_button">保存配置</button>
@@ -2385,8 +2462,11 @@ async function createUI() {
                             </div>
                             <small id="api-config-source-hint">Custom：使用OpenAI兼容接口（可用于反代OpenAI兼容服务）。</small>
                         </div>
+                            </div>
                         </div>
-                        <div class="acm-tab-panel" data-acm-panel="group" hidden>
+                        <div class="api-config-section acm-module">
+                            <button type="button" class="menu_button acm-module-head" data-module="group" aria-expanded="false"><span class="acm-module-arrow">▸</span> 2 分组</button>
+                            <div class="acm-module-body" data-module-body="group" hidden>
                         <div class="api-config-section">
                             <h4>选分组（给页面1的新建/编辑配置用）</h4>
                             <input type="text" id="api-config-group" list="api-config-group-list" placeholder="分组：下拉选已有/模板，或打新名" class="text_pole"><datalist id="api-config-group-list"></datalist>
@@ -2408,19 +2488,24 @@ async function createUI() {
                             <div id="api-config-snapshots"></div>
                             <div id="api-config-autoclassify-preview"></div>
                         </div>
+                            </div>
                         </div>
-                        <div class="acm-tab-panel" data-acm-panel="template" hidden>
+                        <div class="api-config-section acm-module">
+                            <button type="button" class="menu_button acm-module-head" data-module="template" aria-expanded="false"><span class="acm-module-arrow">▸</span> 3 渠道模板</button>
+                            <div class="acm-module-body" data-module-body="template" hidden>
                         <div class="api-config-section">
-                            <h4>常用地址模板</h4>
-                            <select id="api-config-url-template" class="text_pole"><option value="">常用地址模板（选了自动填URL，贴key保存）</option>${URL_TEMPLATES.map((t,i)=>`<option value="${i}">${t.name} · ${t.url}</option>`).join('')}</select>
+                            <h4>渠道模板</h4>
+                            <select id="api-config-url-template" class="text_pole"><option value="">渠道模板（选了自动填URL，贴key保存）</option>${URL_TEMPLATES.map((t,i)=>`<option value="${i}">${t.name} · ${t.url}</option>`).join('')}</select>
                             <small>点模板卡片自动填 URL（名称空时带模板名）并跳回页面1贴 key。</small>
                             <div class="acm-template-list">
                                 ${URL_TEMPLATES.map((t,i)=>`<button type="button" class="menu_button acm-template-pick" data-template-index="${i}"><b>${t.name}</b><span class="acm-template-url">${t.url}</span><span class="acm-template-hint">${t.hint}</span></button>`).join('')}
                             </div>
                         </div>
+                            </div>
                         </div>
-                        <div class="api-config-section acm-saved-section">
-                            <h4>已保存的配置</h4>
+                        <div class="api-config-section acm-module acm-saved-section">
+                            <button type="button" class="menu_button acm-module-head" data-module="saved" aria-expanded="false"><span class="acm-module-arrow">▸</span> 已保存的配置</button>
+                            <div class="acm-module-body" data-module-body="saved" hidden>
                             <div class="acm-action-row">
                                 <button id="api-config-check-all" class="menu_button">检测全部站点</button>
                                 <button id="acm-detect-dup-keys" class="menu_button" title="扫描酒馆原生 API key 下拉里的重复条目（只看名称/尾号，不露明文）">检测重复key</button>
@@ -2437,6 +2522,7 @@ async function createUI() {
                             </div>
                             <div id="acm-key-snapshots"></div>
                             <div id="api-config-list"></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -2490,10 +2576,16 @@ function bindEvents() {
         pickUrlTemplate($(this).data('template-index'));
     });
 
-    // fixed.9 三标签页切换 + 分组选择联动
-    $(document).on('click.acmApp', '.acm-tab-btn', function() {
-        switchAcmTab($(this).data('acm-tab'));
+    // fixed.16 模块折叠（可多开）+ 分组选择联动
+    $(document).on('click.acmApp', '.acm-module-head', function() {
+        const name = $(this).data('module');
+        setAcmModule(name, !acmModuleOpen(name));
     });
+    $(document).on('click.acmApp', '.acm-fav-tab', function() {
+        const config = extension_settings[MODULE_NAME].configs[parseInt($(this).data('index'))];
+        if (config) { extension_settings[MODULE_NAME].favSelected = configIdentity(config); saveSettingsDebounced(); renderFavBar(); }
+    });
+    $(document).on('input.acmApp', '#acm-fav-search', function() { acmFavSearch = $(this).val() || ''; renderFavBar(); });
     $(document).on('click.acmApp', '#acm-goto-group', function() { switchAcmTab('group'); });
     $(document).on('click.acmApp', '#acm-group-back', function() { syncCurrentGroupLabel(); switchAcmTab('new'); });
     $(document).on('click.acmApp', '#acm-group-clear', function() {
@@ -2519,7 +2611,7 @@ function bindEvents() {
     });
 
     // 分组折叠/展开
-    $(document).on('click.acmApp', '.api-config-group-header:not(.api-config-fav-header)', function() {
+    $(document).on('click.acmApp', '.api-config-group-header', function() {
         const header = $(this);
         const groupName = header.data('group');
         const content = header.next('.api-config-group-content');
@@ -2718,7 +2810,7 @@ function bindEvents() {
         toastr.success('本地快照已清除', 'API配置管理器');
     });
 
-    // 收藏渠道快速切换：点站名直接应用 URL+key+当前模型
+    // 收藏区 ▶ 直达应用 URL+key+当前模型（标签本体只选不应用防误触）
     $(document).on('click.acmApp', '.acm-fav-quick', async function() {
         const config = extension_settings[MODULE_NAME].configs[parseInt($(this).data('index'))];
         if (config) await applyConfig(config);
@@ -2960,6 +3052,7 @@ async function initExtension() {
     if (!stashVal) { try { stashVal = localStorage.getItem('acm-clipboard-stash') || ''; } catch (e) {} }
     $('#api-config-stash').val(stashVal);
     renderKeyRows([]);
+    applyAcmModuleState();
     refreshGroupOptions();
     renderSnapshots();
     renderKeySnapshots();
@@ -2967,7 +3060,7 @@ async function initExtension() {
     acmRefreshTimer = setInterval(() => {
         // 只在有冷却倒计时时才重绘列表，空闲不整表重建（防滚动跳位/按钮闪）
         const hasCooldown = extension_settings[MODULE_NAME].configs.some(c => getConfigKeys(c).some(k => k.cooldownStartAt));
-        if (hasCooldown && $('#api-config-list').is(':visible')) renderConfigList();
+        if (hasCooldown && ($('#api-config-list').is(':visible') || $('#acm-fav-card').is(':visible'))) renderConfigList();
     }, 60000);
 
     // 不再启动时自动查更新（拖慢加载且弹窗打扰），手动点更新按钮查
