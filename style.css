@@ -168,3 +168,7 @@
 #neko-api-root .neko-tab:nth-child(7n+6){background:rgba(137,180,250,.35)!important;opacity:1}
 #neko-api-root .neko-tab:nth-child(7n+7){background:rgba(203,166,247,.35)!important;opacity:1}
 #neko-api-root button:active{transform:translateY(1px);filter:brightness(1.3)}
+#neko-api-root .neko-new{background:rgba(243,139,168,.45)!important;font-weight:700}
+#neko-api-root .neko-pressing{filter:brightness(1.4);transform:translateY(1px)}
+#neko-api-root .neko-valid.ok{color:#a6e3a1;text-shadow:0 0 6px #a6e3a1}
+#neko-api-root [data-native-slot] select,#neko-api-root [data-native-slot] input{width:100%;margin:4px 0}

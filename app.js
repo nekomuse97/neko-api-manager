@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.12';
+export const ACM_VERSION = '2.0.0-neko.13';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -293,7 +293,7 @@ function openModelPanel(selectEl) {
             selectEl.value = m;
             selectEl.dispatchEvent(new Event('input', { bubbles: true }));
             selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-            setField('#custom_model_id', m); oai_settings.custom_model = m;
+            setField('#custom_model_id', m); oai_settings.custom_model = m; selectEl.value = m; selectEl.dispatchEvent(new Event('change'));
             panel.remove();
         };
         panel.querySelectorAll('.neko-model-row[data-model]').forEach(row => row.onclick = () => pick(row.dataset.model));
@@ -353,9 +353,29 @@ function bigModule(id, title, tabs) {
             <div class="neko-folder-body">${sel.inner}</div></div>` : ''}
     </section>`;
 }
+
+// 原生字段真搬进模块：render 重写 innerHTML 前先寄存到 root 外，render 后再领回，防节点被销毁
+const NATIVE_ADOPT = { post: ['#prompt_post_processing_form'], chat: ['#chat_completion_source', '#custom_api_url_text', '#api_key_custom', '#custom_model_id', '#model_custom_select'], status: ['.online_status'] };
+function parkNative() {
+    let holder = document.querySelector('#neko-native-holder');
+    if (!holder) { holder = document.createElement('div'); holder.id = 'neko-native-holder'; holder.style.display = 'none'; document.body.appendChild(holder); }
+    document.querySelectorAll('#neko-api-root [data-native-adopted]').forEach(el => holder.appendChild(el));
+}
+function adoptNative(root) {
+    for (const [slot, sels] of Object.entries(NATIVE_ADOPT)) {
+        const box = root.querySelector(`[data-native-slot="${slot}"]`);
+        if (!box) continue;
+        for (const sel of sels) {
+            const el = document.querySelector(sel);
+            if (el && !box.contains(el)) { el.dataset.nativeAdopted = '1'; el.style.display = ''; box.appendChild(el); }
+        }
+        if (!box.children.length) box.innerHTML = '<div class="neko-empty">原生字段未加载，稍后重开此标签</div>';
+    }
+}
 function render() {
     const root = document.querySelector('#neko-api-root');
     if (!root) return;
+    parkNative();
     const s = S();
     const favs = s.schemes.filter(x => x.fav).sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
     const groups = [...new Set(s.schemes.map(x => x.group || '未分组'))];
@@ -370,7 +390,7 @@ function render() {
             <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="hotupdate" title="点击更新">v${ACM_VERSION} 更新</button></div>
+    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:none">NEW!</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
@@ -379,11 +399,12 @@ function render() {
         { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
     ])}
     ${bigModule('other', '其他', [
-        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid">● Valid</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
-        { id: 'post', label: '提示词后处理', inner: '<div class="neko-empty">原生提示词后处理在下方原生区，点右上「原生」唤回调整</div>' },
-        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-empty">来源 / URL / key / 模型由上方方案应用写入</div>' },
+        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid" data-conn-status>● 未连接</span><span data-native-slot="status"></span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
+        { id: 'post', label: '提示词后处理', inner: '<div data-native-slot="post"></div>' },
+        { id: 'chat', label: '底部 API 聊天补全', inner: '<div data-native-slot="chat"></div>' },
     ])}
     `;
+    adoptNative(root);
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
         const [big, tab] = b.dataset.bigtabs.split(':'); s.moduleOpen['tab:' + big] = tab; save(); render();
     });
@@ -391,14 +412,36 @@ function render() {
         const id = b.dataset.toggle; s.moduleOpen[id] = !s.moduleOpen[id]; save(); render();
     });
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { selectedSchemeId = b.dataset.tab; render(); });
-    root.querySelector('[data-act="native-toggle"]').onclick = () => {
+    root.querySelector('[data-act="native-toggle"]').onclick = e => {
         const native = document.querySelector('#connection_profiles')?.closest('.flex-container');
         const show = native && native.style.display === 'none';
         if (native) native.style.display = show ? '' : 'none';
         document.querySelectorAll('[data-neko-hidden]').forEach(el => el.style.display = show ? '' : 'none');
+        root.querySelectorAll('.neko-big').forEach(el => el.style.display = show ? 'none' : '');
+        e.target.textContent = show ? '咱的' : '原生';
     };
-    root.querySelector('[data-act="connect"]')?.addEventListener('click', () => document.querySelector('#api_button')?.click());
-    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', async e => { e.target.textContent='拉新中…'; try { const r=await fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}); const m=await r.json(); e.target.textContent='v'+m.version+' 更新'; toastr.info(m.version===ACM_VERSION?'已是最新，不刷新':'有新版 '+m.version+'，扩展页更新，不刷新','neko API'); } catch { e.target.textContent='v'+ACM_VERSION+' 更新'; toastr.warning('拉新失败，不刷新','neko API'); } });
+    const syncConn = () => {
+        const st = root.querySelector('[data-conn-status]'); if (!st) return;
+        const txt = document.querySelector('.online_status_text')?.textContent || '';
+        const ok = /valid|connected/i.test(txt);
+        st.textContent = ok ? '● Valid' : ('● ' + (txt || '未连接'));
+        st.classList.toggle('ok', ok);
+    };
+    syncConn();
+    root.querySelector('[data-act="connect"]')?.addEventListener('click', e => {
+        const btn = e.currentTarget; btn.classList.add('neko-pressing'); btn.textContent = '连接中…';
+        (document.querySelector('#api_button_openai') || document.querySelector('#api_button'))?.click();
+        let n = 0; const iv = setInterval(() => { syncConn(); if (++n > 20) { clearInterval(iv); btn.classList.remove('neko-pressing'); btn.textContent = '连接'; } }, 500);
+    });
+    root.querySelector('[data-act="extra"]')?.addEventListener('click', () => document.querySelector('#customize_additional_parameters')?.click());
+    root.querySelector('[data-act="autoconn"]')?.addEventListener('change', e => {
+        const native = document.querySelector('#auto_connect') || document.querySelector('[id*="auto_connect"]');
+        if (native && native.checked !== e.target.checked) native.click();
+    });
+    root.querySelector('[data-act="hotupdate"]')?.addEventListener('click', async e => { e.target.textContent='拉新中…'; try { const r=await fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}); const m=await r.json(); e.target.textContent='v'+ACM_VERSION+' 更新'; const nb=root.querySelector('[data-act="newver"]'); if(m.version!==ACM_VERSION&&nb){nb.style.display='';nb.textContent='NEW! '+m.version;} toastr.info(m.version===ACM_VERSION?'已是最新，不刷新':'有新版 '+m.version+'，点 NEW! 拉仓库，不刷新','neko API'); } catch { e.target.textContent='v'+ACM_VERSION+' 更新'; toastr.warning('拉新失败，不刷新','neko API'); } });
+    root.querySelector('[data-act="newver"]')?.addEventListener('click', () => root.querySelector('[data-act="hotupdate"]')?.click());
+    // 开页后台查一次新版，有新版亮 NEW!（只拉 manifest，不刷新）
+    fetch('https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/manifest.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(m=>{const nb=root.querySelector('[data-act="newver"]'); if(nb&&m.version!==ACM_VERSION){nb.style.display='';nb.textContent='NEW! '+m.version;}}).catch(()=>{});
     root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
@@ -440,6 +483,13 @@ function render() {
             if (sc) { sc.group = a.group; sc.fav = a.fav; }
         }
         save(); render(); toastr.success('快照已恢复', 'neko API');
+    });
+    root.querySelectorAll('[data-model-pick]').forEach(sel => {
+        const sc = s.schemes.find(x => x.id === sel.dataset.modelPick); if (!sc) return;
+        const models = (sc.models && sc.models.length) ? sc.models : [...(document.querySelector('#model_custom_select')?.options || [])].map(o => o.value).filter(Boolean);
+        if (models.length) sel.innerHTML = models.map(m => `<option${m === sc.model ? ' selected' : ''}>${esc(m)}</option>`).join('');
+        sel.onmousedown = e => { if (models.length > 1 && openModelPanel(sel)) e.preventDefault(); };
+        sel.onchange = () => { sc.model = sel.value; save(); };
     });
     root.querySelectorAll('.neko-card').forEach(card => {
         const sc = s.schemes.find(x => x.id === card.dataset.id);
