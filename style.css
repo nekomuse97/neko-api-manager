@@ -230,3 +230,77 @@
   right:-16px;
   background:radial-gradient(circle at 100% 0,transparent 15.5px,var(--neko-flare,rgba(0,0,0,.35)) 16px);
 }
+
+/* .17 面积套娃 + 伪元素扣透明 + 调色盘变量
+   大模块整面 bg（sir 魔棒蓝色区）：标签行也在面内，选中标签与面同色连体；
+   内层卡片同色系深一档。伪元素不再填黑/填色：透明切口，只留四分之一圆弧线，
+   切口透出大模块面色。颜色全走变量，调色盘 ◐ 改 --neko-c1..7/--neko-big-bg/--neko-inner-bg。 */
+#neko-api-root{
+  --neko-c1:#f38ba8;--neko-c2:#fab387;--neko-c3:#f9e2af;--neko-c4:#a6e3a1;
+  --neko-c5:#89dceb;--neko-c6:#89b4fa;--neko-c7:#cba6f7;
+  --neko-big-alpha:16%;--neko-inner-alpha:32%;
+}
+#neko-api-root .candy-1{--neko-cur:var(--neko-c1)}
+#neko-api-root .candy-2{--neko-cur:var(--neko-c2)}
+#neko-api-root .candy-3{--neko-cur:var(--neko-c3)}
+#neko-api-root .candy-4{--neko-cur:var(--neko-c4)}
+#neko-api-root .candy-5{--neko-cur:var(--neko-c5)}
+#neko-api-root .candy-6{--neko-cur:var(--neko-c6)}
+#neko-api-root .candy-7{--neko-cur:var(--neko-c7)}
+/* 标签7色走变量 */
+#neko-api-root button.neko-tab:nth-child(7n+1){background-color:color-mix(in srgb,var(--neko-c1) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+2){background-color:color-mix(in srgb,var(--neko-c2) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+3){background-color:color-mix(in srgb,var(--neko-c3) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+4){background-color:color-mix(in srgb,var(--neko-c4) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+5){background-color:color-mix(in srgb,var(--neko-c5) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+6){background-color:color-mix(in srgb,var(--neko-c6) 45%,transparent)!important}
+#neko-api-root button.neko-tab:nth-child(7n+7){background-color:color-mix(in srgb,var(--neko-c7) 45%,transparent)!important}
+/* 大模块整面：folder 含标签行整面染色，body 透明透出面色 */
+#neko-api-root .neko-big>.neko-folder{
+  background:var(--neko-big-bg,color-mix(in srgb,var(--neko-cur,#f38ba8) var(--neko-big-alpha),transparent))!important;
+  border:1px solid color-mix(in srgb,var(--neko-cur,#f38ba8) 55%,transparent);
+  border-radius:12px;padding:10px;
+}
+#neko-api-root .neko-big>.neko-folder>.neko-folder-body{background:transparent!important;padding:8px 2px 2px}
+/* 内层文件夹：不另铺面，内卡 body 深一档套娃 */
+#neko-api-root .neko-folder .neko-folder{background:transparent!important;border:none;padding:4px 2px}
+#neko-api-root .neko-folder .neko-folder-body{
+  background:var(--neko-inner-bg,color-mix(in srgb,var(--neko-cur,#f38ba8) var(--neko-inner-alpha),rgba(0,0,0,.25)))!important;
+  border:1px solid color-mix(in srgb,var(--neko-cur,#f38ba8) 45%,transparent)!important;
+  border-radius:10px;padding:12px;
+}
+/* 选中标签与所连面同色：大模块层连大面，内层连内卡 */
+#neko-api-root .neko-big>.neko-folder>.neko-tabs>button.neko-tab.on{
+  background-color:var(--neko-big-bg,color-mix(in srgb,var(--neko-cur,#f38ba8) var(--neko-big-alpha),transparent))!important;
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--neko-cur,#f38ba8) 70%,transparent);
+}
+#neko-api-root .neko-folder .neko-folder>.neko-tabs>button.neko-tab.on{
+  background-color:var(--neko-inner-bg,color-mix(in srgb,var(--neko-cur,#f38ba8) var(--neko-inner-alpha),rgba(0,0,0,.25)))!important;
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--neko-cur,#f38ba8) 70%,transparent);
+}
+/* 伪元素扣掉透明：mask 径向切口，弧内弧外全透明，只留弧线，不填黑不填色 */
+#neko-api-root .neko-tab.on::before,#neko-api-root .neko-tab.on::after{
+  content:"";position:absolute;bottom:-1px;width:16px;height:16px;pointer-events:none;
+  box-shadow:none;border-radius:0;z-index:1;background-color:transparent;
+}
+#neko-api-root .neko-tab.on::before{
+  left:-16px;
+  background-image:radial-gradient(circle at 0 0,transparent 14.5px,color-mix(in srgb,var(--neko-cur,#f38ba8) 65%,transparent) 15.5px,transparent 16.5px);
+  -webkit-mask-image:radial-gradient(circle at 0 0,transparent 14px,#000 15px);
+  mask-image:radial-gradient(circle at 0 0,transparent 14px,#000 15px);
+}
+#neko-api-root .neko-tab.on::after{
+  right:-16px;
+  background-image:radial-gradient(circle at 100% 0,transparent 14.5px,color-mix(in srgb,var(--neko-cur,#f38ba8) 65%,transparent) 15.5px,transparent 16.5px);
+  -webkit-mask-image:radial-gradient(circle at 100% 0,transparent 14px,#000 15px);
+  mask-image:radial-gradient(circle at 100% 0,transparent 14px,#000 15px);
+}
+/* 调色盘面板 */
+#neko-api-root .neko-palette{border:var(--neko-border);border-radius:10px;padding:10px;margin:6px 2px;background:rgba(0,0,0,.25)}
+#neko-api-root .neko-palette-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+#neko-api-root .neko-palette-head span{opacity:.75;font-size:.88em;flex:1}
+#neko-api-root .neko-palette-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+#neko-api-root .neko-swatch{display:inline-flex;gap:4px;align-items:center}
+#neko-api-root .neko-palette input[type="color"]{width:38px;height:28px;padding:0;border:1px solid var(--SmartThemeBorderColor,#666);border-radius:6px;background:transparent;cursor:pointer}
+#neko-api-root .neko-palette input[type="range"]{width:110px}
+#neko-api-root [data-act="palette-toggle"]{font-size:1.25em;line-height:1;padding:3px 10px}

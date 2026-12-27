@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.16';
+export const ACM_VERSION = '2.0.0-neko.17';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -23,6 +23,52 @@ const normUrl = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
 // 密钥框防浏览器密码自动填充弹窗：new-password + 随机 name + 关大小写/拼写
 const keyInputAttrs = () => `type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" name="neko-k-${Math.random().toString(36).slice(2, 10)}"`;
 const candyClass = idx => 'candy-' + ((idx % 7) + 1);
+// .17 调色盘：标签7色 + 大模块底 + 内卡底，存服务器 settings，改 CSS 变量实时生效
+const THEME_DEFAULT = {
+    c: ['#f38ba8', '#fab387', '#f9e2af', '#a6e3a1', '#89dceb', '#89b4fa', '#cba6f7'],
+    bigFollow: true, bigBg: '#f38ba8', bigAlpha: 16,
+    innerFollow: true, innerBg: '#f38ba8', innerAlpha: 32,
+};
+function theme() {
+    const s = S();
+    if (!s.theme || typeof s.theme !== 'object') s.theme = JSON.parse(JSON.stringify(THEME_DEFAULT));
+    const t = s.theme;
+    if (!Array.isArray(t.c) || t.c.length !== 7) t.c = [...THEME_DEFAULT.c];
+    for (const k of ['bigFollow', 'innerFollow']) if (typeof t[k] !== 'boolean') t[k] = true;
+    for (const k of ['bigBg', 'innerBg']) if (!/^#[0-9a-f]{6}$/i.test(t[k] || '')) t[k] = '#f38ba8';
+    for (const k of ['bigAlpha', 'innerAlpha']) if (!Number.isFinite(+t[k])) t[k] = THEME_DEFAULT[k];
+    return t;
+}
+function applyTheme(root) {
+    if (!root) return;
+    const t = theme();
+    t.c.forEach((hex, i) => root.style.setProperty('--neko-c' + (i + 1), /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : THEME_DEFAULT.c[i]));
+    root.style.setProperty('--neko-big-alpha', Math.min(90, Math.max(0, +t.bigAlpha)) + '%');
+    root.style.setProperty('--neko-inner-alpha', Math.min(95, Math.max(0, +t.innerAlpha)) + '%');
+    if (t.bigFollow) root.style.removeProperty('--neko-big-bg');
+    else root.style.setProperty('--neko-big-bg', `color-mix(in srgb, ${t.bigBg} ${Math.min(90, Math.max(0, +t.bigAlpha))}%, transparent)`);
+    if (t.innerFollow) root.style.removeProperty('--neko-inner-bg');
+    else root.style.setProperty('--neko-inner-bg', `color-mix(in srgb, ${t.innerBg} ${Math.min(95, Math.max(0, +t.innerAlpha))}%, transparent)`);
+}
+function paletteHtml() {
+    if (!S().moduleOpen.palette) return '';
+    const t = theme();
+    const swatch = (label, attrs, val) => `<label class="neko-swatch"><span>${label}</span><input type="color" ${attrs} value="${esc(val)}"></label>`;
+    return `<section class="neko-palette" data-palette>
+        <div class="neko-palette-head"><b>◐ 调色盘</b><span>改色实时生效，存服务器</span><button data-act="palette-reset">恢复默认</button></div>
+        <div class="neko-palette-row">${t.c.map((hex, i) => swatch('标签' + (i + 1), `data-theme-c="${i}"`, hex)).join('')}</div>
+        <div class="neko-palette-row">
+            <label><input type="checkbox" data-theme="bigFollow" ${t.bigFollow ? 'checked' : ''}> 大模块底跟随选中标签</label>
+            ${swatch('大模块底', 'data-theme="bigBg"', t.bigBg)}
+            <label>浓度 <input type="range" min="0" max="90" data-theme="bigAlpha" value="${+t.bigAlpha}"> <span data-alpha-val="bigAlpha">${+t.bigAlpha}%</span></label>
+        </div>
+        <div class="neko-palette-row">
+            <label><input type="checkbox" data-theme="innerFollow" ${t.innerFollow ? 'checked' : ''}> 内卡底跟随选中标签（深一档）</label>
+            ${swatch('内卡底', 'data-theme="innerBg"', t.innerBg)}
+            <label>浓度 <input type="range" min="0" max="95" data-theme="innerAlpha" value="${+t.innerAlpha}"> <span data-alpha-val="innerAlpha">${+t.innerAlpha}%</span></label>
+        </div>
+    </section>`;
+}
 
 async function hashValue(value) {
     const text = String(value || '');
@@ -427,7 +473,8 @@ function render() {
             <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
+    <div class="neko-head"><b>neko API</b><button data-act="native-toggle">原生</button><button data-act="palette-toggle" title="调色盘：改大模块/内卡/标签颜色" aria-label="调色盘">◐</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
+    ${paletteHtml()}
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
@@ -441,8 +488,26 @@ function render() {
         { id: 'chat', label: '底部 API 聊天补全', inner: '<div data-native-slot="chat"></div>' },
     ])}
     `;
+    applyTheme(root);
     adoptNative(root);
     hideNative(root);
+    root.querySelector('[data-act="palette-toggle"]').onclick = () => {
+        s.moduleOpen.palette = !s.moduleOpen.palette; save(); render();
+    };
+    root.querySelector('[data-act="palette-reset"]')?.addEventListener('click', () => {
+        s.theme = JSON.parse(JSON.stringify(THEME_DEFAULT)); save(); render();
+    });
+    // 调色实时生效不 render（免关颜色选择器）：改变量 + 存 settings
+    root.querySelectorAll('[data-theme-c]').forEach(inp => inp.addEventListener('input', () => {
+        theme().c[+inp.dataset.themeC] = inp.value; applyTheme(root); save();
+    }));
+    root.querySelectorAll('[data-theme]').forEach(inp => inp.addEventListener('input', () => {
+        const k = inp.dataset.theme, t = theme();
+        t[k] = inp.type === 'checkbox' ? inp.checked : inp.type === 'range' ? +inp.value : inp.value;
+        const val = root.querySelector(`[data-alpha-val="${k}"]`);
+        if (val) val.textContent = inp.value + '%';
+        applyTheme(root); save();
+    }));
     // 面板点击不关抽屉：render 换掉节点后冒泡到 document 会被酒馆判成点外头关抽屉，根节点截住
     if (!root.dataset.nekoGuard) {
         root.dataset.nekoGuard = '1';
