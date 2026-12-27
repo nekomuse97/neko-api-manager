@@ -133,3 +133,7 @@
 .neko-card{border:none;padding:4px}
 .neko-tab:not(.on){background:transparent!important;opacity:.6}
 .neko-tab.on{border-color:var(--SmartThemeBorderColor,#8a7a63)!important}
+
+.neko-head{display:flex;align-items:center;gap:8px;padding:6px 12px}
+#neko-api-root{padding:0 12px}
+.neko-big,.neko-folder{margin-left:0;margin-right:0}

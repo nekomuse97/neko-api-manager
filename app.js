@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.4';
+export const ACM_VERSION = '2.0.0-neko.5';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -370,9 +370,7 @@ function render() {
             <label><input type="checkbox" id="neko-f-disposable"> 一次性key（次日12:00到期提醒）</label>
             <button data-act="create">保存为方案</button></div>`;
     root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><span>v${ACM_VERSION}</span>
-        <span class="neko-head-sub">${s.schemes.length} 个方案${report ? ` · 迁移旧${report.oldConfigs}+原生${report.nativeProfiles}` : ''}</span>
-        <button data-act="native-toggle">原生</button></div>
+    <div class="neko-head"><b>neko API</b><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="native-toggle">原生</button><button data-act="hotupdate" title="点击更新">v${ACM_VERSION} 更新</button></div>
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
@@ -381,8 +379,9 @@ function render() {
         { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
     ])}
     ${bigModule('other', '其他', [
+        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid">● Valid</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
         { id: 'post', label: '提示词后处理', inner: '<div class="neko-empty">原生提示词后处理在下方原生区，点右上「原生」唤回调整</div>' },
-        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid">● Valid</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
+        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-empty">来源 / URL / key / 模型由上方方案应用写入</div>' },
     ])}
     `;
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
