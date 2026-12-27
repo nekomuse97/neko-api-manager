@@ -85,3 +85,14 @@
     right: -11px; border-bottom-left-radius: 10px;
     box-shadow: -5px 5px 0 5px var(--neko-bg);
 }
+
+/* 排版边距对齐：标签按字符宽、数量多自动收缩 */
+.neko-head { flex-wrap: wrap; }
+.neko-head-sub { flex: 1 1 100%; order: 3; }
+.neko-tabs { padding: 0 10px; gap: 4px; }
+.neko-tab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 6px 12px; }
+.neko-folder-body { margin: 0 2px; padding: 12px; }
+.neko-card-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.neko-card-btns button { width: 100%; padding: 7px 4px; white-space: nowrap; }
+.neko-module-title { padding: 9px 12px; }
+.neko-big > .neko-folder { margin-top: 6px; }
