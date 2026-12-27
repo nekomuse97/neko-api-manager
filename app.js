@@ -335,6 +335,17 @@ function folderTabs(schemes) {
             `<button class="neko-tab${sc.id === sel.id ? ' on' : ''}" data-tab="${sc.id}">${esc(sc.name)}</button>`).join('')}</div>
         <div class="neko-folder-body">${schemeCard(sel)}</div></div>`;
 }
+function bigModule(id, title, tabs) {
+    const open = S().moduleOpen[id] !== false;
+    const selId = S().moduleOpen['tab:' + id] || tabs[0].id;
+    const sel = tabs.find(t => t.id === selId) || tabs[0];
+    return `<section class="neko-big" data-big="${id}">
+        <button class="neko-module-title" data-toggle="${id}">${open ? '▾' : '▸'} ${esc(title)}</button>
+        ${open ? `<div class="neko-folder"><div class="neko-tabs">${tabs.map(t =>
+            `<button class="neko-tab${t.id === sel.id ? ' on' : ''}" data-bigtabs="${id}:${t.id}">${esc(t.label)}</button>`).join('')}</div>
+            <div class="neko-folder-body">${sel.inner}</div></div>` : ''}
+    </section>`;
+}
 function render() {
     const root = document.querySelector('#neko-api-root');
     if (!root) return;
@@ -342,13 +353,7 @@ function render() {
     const favs = s.schemes.filter(x => x.fav).sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
     const groups = [...new Set(s.schemes.map(x => x.group || '未分组'))];
     const report = s.migrationReport;
-    root.innerHTML = `
-    <div class="neko-head"><b>neko API</b><span>v${ACM_VERSION}</span>
-        <span class="neko-head-sub">${s.schemes.length} 个方案${report ? ` · 迁移旧${report.oldConfigs}+原生${report.nativeProfiles}` : ''}</span>
-        <button data-act="native-toggle">原生</button></div>
-    ${moduleHtml('fav', `★ 收藏渠道 (${favs.length})`, folderTabs(favs.length ? favs : s.schemes))}
-    ${moduleHtml('new', '1 新建', `
-        <div class="neko-form">
+    const newForm = `<div class="neko-form">
             <input id="neko-f-name" placeholder="渠道名（方案名）">
             <input id="neko-f-url" placeholder="URL https://…/v1">
             <input id="neko-f-key" placeholder="key" type="password">
@@ -356,16 +361,26 @@ function render() {
             <input id="neko-f-group" placeholder="分组（可空）">
             <label><input type="checkbox" id="neko-f-fav"> 收藏</label>
             <label><input type="checkbox" id="neko-f-disposable"> 一次性key（次日12:00到期提醒）</label>
-            <button data-act="create">保存为方案</button>
-        </div>`)}
-    ${moduleHtml('templates', '3 渠道模板', URL_TEMPLATES.map(([n, u]) =>
-        `<div class="neko-model-row" data-template="${esc(u)}" data-tname="${esc(n)}"><span>${esc(n)}</span><small>${esc(u)}</small></div>`).join(''))}
-    ${moduleHtml('snapshots', '快照', `
-        <button data-act="snap-save">存分组快照</button>
-        ${(s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('')}`)}
-    ${moduleHtml('groups', '2 分组', groups.map(g =>
-        moduleHtml('group:' + g, g, folderTabs(s.schemes.filter(x => (x.group || '未分组') === g)))).join(''))}
+            <button data-act="create">保存为方案</button></div>`;
+    root.innerHTML = `
+    <div class="neko-head"><b>neko API</b><span>v${ACM_VERSION}</span>
+        <span class="neko-head-sub">${s.schemes.length} 个方案${report ? ` · 迁移旧${report.oldConfigs}+原生${report.nativeProfiles}` : ''}</span>
+        <button data-act="native-toggle">原生</button></div>
+    ${bigModule('api', 'API', [
+        { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) + moduleHtml('new', '新建', newForm) },
+        { id: 'channels', label: '卡站', inner: folderTabs(s.schemes) },
+        { id: 'groups', label: '分组', inner: groups.map(g => moduleHtml('group:' + g, g, folderTabs(s.schemes.filter(x => (x.group || '未分组') === g)))).join('') },
+        { id: 'templates', label: '模板', inner: URL_TEMPLATES.map(([n, u]) => `<div class="neko-model-row" data-template="${esc(u)}" data-tname="${esc(n)}"><span>${esc(n)}</span><small>${esc(u)}</small></div>`).join('') },
+        { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
+    ])}
+    ${bigModule('other', '其他', [
+        { id: 'post', label: '提示词后处理', inner: '<div class="neko-empty">原生提示词后处理在下方原生区，点右上「原生」唤回调整</div>' },
+        { id: 'chat', label: '底部 API 聊天补全', inner: '<div class="neko-empty">来源 / URL / key / 模型由上方方案应用写入原生字段</div>' },
+    ])}
     `;
+    root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
+        const [big, tab] = b.dataset.bigtabs.split(':'); s.moduleOpen['tab:' + big] = tab; save(); render();
+    });
     root.querySelectorAll('[data-toggle]').forEach(b => b.onclick = () => {
         const id = b.dataset.toggle; s.moduleOpen[id] = !s.moduleOpen[id]; save(); render();
     });

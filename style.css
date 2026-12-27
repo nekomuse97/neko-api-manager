@@ -71,3 +71,17 @@
 }
 .neko-model-row span { flex: 1; word-break: break-all; }
 .neko-panel-foot { display: flex; justify-content: space-between; margin-top: 10px; }
+/* 大模块 + 水滴凹弧：选中标签根部左右伪元素切口，与内容同底色 */
+.neko-big { margin: 8px 0; }
+.neko-tab.on::before, .neko-tab.on::after {
+    content: ""; position: absolute; bottom: -1px; width: 10px; height: 10px;
+    background: transparent; pointer-events: none;
+}
+.neko-tab.on::before {
+    left: -11px; border-bottom-right-radius: 10px;
+    box-shadow: 5px 5px 0 5px var(--neko-bg);
+}
+.neko-tab.on::after {
+    right: -11px; border-bottom-left-radius: 10px;
+    box-shadow: -5px 5px 0 5px var(--neko-bg);
+}
