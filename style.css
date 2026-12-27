@@ -98,3 +98,9 @@
 .neko-big > .neko-folder { margin-top: 6px; }
 
 .neko-model-pick select{width:100%;padding:7px;border-radius:6px;border:var(--neko-border);background:var(--neko-bg-back);color:inherit;margin:4px 0}
+/* 左边距统一对齐标签块；正在用外发光不用草绿 */
+.neko-head,.neko-big{margin-left:2px;margin-right:2px}
+.neko-tabs{padding-left:2px;padding-right:2px}
+.neko-folder-body{margin-left:0;margin-right:0}
+.neko-now{color:inherit;text-shadow:0 0 6px currentColor,0 0 14px rgba(255,210,130,.8);border:1px solid rgba(255,210,130,.7);border-radius:999px;padding:1px 8px;box-shadow:0 0 10px rgba(255,210,130,.45)}
+.neko-card.active{box-shadow:0 0 0 1px rgba(255,210,130,.55),0 0 16px rgba(255,210,130,.35);border-radius:8px;padding:6px}
