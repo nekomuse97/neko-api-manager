@@ -127,3 +127,9 @@
 .neko-folder-body{border:1px solid var(--SmartThemeBorderColor,#8a7a63)!important;background:rgba(0,0,0,.35)!important}
 .neko-tab:not(.on){background:var(--neko-bg-back)!important}
 .neko-card{border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:10px}
+/* 展开整体一圈边框高亮，未选标签同背景色 */
+.neko-folder{border:1px solid var(--SmartThemeBorderColor,#8a7a63);border-radius:10px;padding:8px 8px 10px}
+.neko-folder-body{border:none!important;background:transparent!important;padding:8px 4px 2px}
+.neko-card{border:none;padding:4px}
+.neko-tab:not(.on){background:transparent!important;opacity:.6}
+.neko-tab.on{border-color:var(--SmartThemeBorderColor,#8a7a63)!important}
