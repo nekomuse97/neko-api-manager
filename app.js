@@ -46,7 +46,7 @@ const SOURCE_SECRET_KEYS = {
 // 扩展信息
 const EXTENSION_INFO = {
     name: 'API配置管理器',
-    version: '1.3.1-fixed.16',
+    version: '1.3.1-fixed.17',
     author: 'Lorenzzz-Elio, fixed by nekomuse97',
     repository: 'https://github.com/nekomuse97/api-config-manager-fixed'
 };

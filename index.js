@@ -5,7 +5,7 @@
 import { extension_settings } from '../../../../../scripts/extensions.js';
 
 const MODULE_NAME = 'api-config-manager';
-const LOADER_VERSION = '1.3.1-fixed.16';
+const LOADER_VERSION = '1.3.1-fixed.17';
 const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/api-config-manager-fixed/main/';
 const CACHE_KEY = 'acm-hot-cache-v1';
 const STYLE_ID = 'acm-hot-style';
@@ -62,16 +62,23 @@ function compareLoaderVersions(a, b) {
     }
     return 0;
 }
-async function fetchRemote() {
+// fixed.17 多源拉取：raw 单源在部分网络被拦/超时就永远停旧版。
+// 顺序 api.github contents(缓存60s) → raw(300s,?t防缓存) → jsdelivr(分支缓存最长12h,只作最后兜底且版本不高于当前时拒绝当新版)。
+const REMOTE_SOURCES = [
+    { name: 'api.github', base: 'https://api.github.com/repos/nekomuse97/api-config-manager-fixed/contents/', headers: { Accept: 'application/vnd.github.raw+json' } },
+    { name: 'raw', base: RAW_BASE, headers: {} },
+    { name: 'jsdelivr', base: 'https://cdn.jsdelivr.net/gh/nekomuse97/api-config-manager-fixed@main/', headers: {}, staleRisk: true },
+];
+async function fetchFromSource(source, timeoutMs) {
     const bust = `?t=${Date.now()}`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000); // raw 挂住不拖死面板启动，超时走缓存/内置
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let appResp, cssResp, manifestResp;
     try {
         [appResp, cssResp, manifestResp] = await Promise.all([
-            fetch(`${RAW_BASE}app.js${bust}`, { cache: 'no-store', signal: ctrl.signal }),
-            fetch(`${RAW_BASE}style.css${bust}`, { cache: 'no-store', signal: ctrl.signal }),
-            fetch(`${RAW_BASE}manifest.json${bust}`, { cache: 'no-store', signal: ctrl.signal }),
+            fetch(`${source.base}app.js${bust}`, { cache: 'no-store', headers: source.headers, signal: ctrl.signal }),
+            fetch(`${source.base}style.css${bust}`, { cache: 'no-store', headers: source.headers, signal: ctrl.signal }),
+            fetch(`${source.base}manifest.json${bust}`, { cache: 'no-store', headers: source.headers, signal: ctrl.signal }),
         ]);
     } finally { clearTimeout(timer); }
     if (!appResp.ok) throw new Error(`app.js HTTP ${appResp.status}`);
@@ -83,7 +90,28 @@ async function fetchRemote() {
     if (manifestResp.ok) {
         try { version = (await manifestResp.json()).version || ''; } catch (e) { /* 版本号拿不到不阻塞 */ }
     }
-    return { app, css, version };
+    // 主体自带版本号与 manifest 对不上 = 某源缓存新旧混搭，拒绝
+    const appVersion = (app.match(/version:\s*'(1\.[^']+)'/) || [])[1] || '';
+    if (version && appVersion && version !== appVersion) throw new Error(`版本不一致 manifest v${version} / app v${appVersion}，疑缓存混搭`);
+    return { app, css, version: version || appVersion, sourceName: source.name, staleRisk: !!source.staleRisk };
+}
+async function fetchRemote(manual = false) {
+    const errors = [];
+    for (const source of REMOTE_SOURCES) {
+        try {
+            const remote = await fetchFromSource(source, manual ? 20000 : 8000);
+            // jsdelivr 分支缓存可达12h：手动热更时若版本不高于当前，视为旧缓存继续试/报错，不假报已最新
+            if (manual && remote.staleRisk && currentApp?.ACM_VERSION
+                && compareLoaderVersions(remote.version, currentApp.ACM_VERSION) <= 0) {
+                errors.push(`${source.name}: 仅拿到 v${remote.version}（疑CDN旧缓存）`);
+                continue;
+            }
+            return remote;
+        } catch (e) {
+            errors.push(`${source.name}: ${e.name === 'AbortError' ? '超时' : e.message}`);
+        }
+    }
+    throw new Error(`三源全失败（${errors.join('；')}）`);
 }
 
 // 挂新主体：先拆旧实例（面板/监听/定时器），新版挂失败由调用方回滚
@@ -151,7 +179,7 @@ async function hotUpdate() {
     const prevVersion = currentApp?.ACM_VERSION || '';
     try {
         toastr.info('正在拉取最新主体代码…', 'API配置管理器');
-        const remote = await fetchRemote();
+        const remote = await fetchRemote(true);
         const appModule = await importFromText(remote.app);
         await mountApp(appModule, remote.css, 'remote');
         writeCache(remote.version || appModule.ACM_VERSION, remote.app, remote.css);
