@@ -5,7 +5,7 @@
 import { extension_settings } from '../../../../../scripts/extensions.js';
 
 const MODULE_NAME = 'api-config-manager';
-const LOADER_VERSION = '2.0.0-neko.19';
+const LOADER_VERSION = '2.0.0-neko.20';
 const RAW_BASE = 'https://raw.githubusercontent.com/nekomuse97/neko-api-manager/main/';
 const CACHE_KEY = 'acm-hot-cache-v1';
 const STYLE_ID = 'acm-hot-style';

@@ -1,10 +1,103 @@
-/* neko API v2：文件夹抽屉标签 + 模块套模块。边框同宽同色、接缝对齐。 */
+/* neko API v2 Ver1229_3：C 版大模块分区 + 标签多行全名 + 卡内编辑；统一共享令牌 */
+/* Hy 全站视觉令牌 Ver1229_3：所有脚本窗口/条/面板共用一套间距、字号三档、边界、糖果 7 色。
+   跟随酒馆主题，不写死深底；汇文明朝体只套脚本窗口与条，不强制正文。 */
+:root {
+  --hy-font: "汇文明朝体","HuiWenMingChao","HuiWen MingChao","Huiwen Mingchao","汇文 明朝体",serif;
+  --hy-fs-title: calc(var(--mainFontSize, 15px) * 1.13); /* 第1档：模块标题 */
+  --hy-fs-body:  var(--mainFontSize, 15px);              /* 第2档：正常文字 */
+  --hy-fs-note:  calc(var(--mainFontSize, 15px) * 0.82); /* 第3档：小字说明 */
+  --hy-space-1: 4px;
+  --hy-space-2: 8px;
+  --hy-space-3: 12px;
+  --hy-space-4: 16px;
+  --hy-radius: 10px;
+  --hy-border: 1px solid var(--SmartThemeBorderColor, #555);
+  --hy-glow: 0 0 1px color-mix(in srgb, var(--SmartThemeQuoteColor, #e18a24) 45%, #fff);
+  --hy-pink:   #f38ba8;
+  --hy-orange: #fab387;
+  --hy-brown:  #a88b7d;
+  --hy-green:  #a6e3a1;
+  --hy-blue:   #89b4fa;
+  --hy-mauve:  #cba6f7;
+  --hy-red:    #e05252;
+  --hy-bg: var(--SmartThemeBlurTintColor, #222);
+  --hy-bg-back: var(--SmartThemeBGColor, #141110);
+  --hy-line: color-mix(in srgb, var(--SmartThemeBorderColor, #555) 55%, var(--hy-pink) 45%);
+  /* 统一模块底色：跟随酒馆底色，糖果色 16% 明度降饱和 */
+  --hy-mod-pink:   color-mix(in srgb, var(--hy-bg) 84%, var(--hy-pink) 16%);
+  --hy-mod-orange: color-mix(in srgb, var(--hy-bg) 84%, var(--hy-orange) 16%);
+  --hy-mod-brown:  color-mix(in srgb, var(--hy-bg) 84%, var(--hy-brown) 16%);
+  --hy-mod-green:  color-mix(in srgb, var(--hy-bg) 84%, var(--hy-green) 16%);
+  --hy-mod-blue:   color-mix(in srgb, var(--hy-bg) 84%, var(--hy-blue) 16%);
+  --hy-mod-mauve:  color-mix(in srgb, var(--hy-bg) 84%, var(--hy-mauve) 16%);
+  --hy-mod-red:    color-mix(in srgb, var(--hy-bg) 84%, var(--hy-red) 16%);
+  /* 标题条 26% */
+  --hy-hd-pink:   color-mix(in srgb, var(--hy-bg) 74%, var(--hy-pink) 26%);
+  --hy-hd-orange: color-mix(in srgb, var(--hy-bg) 74%, var(--hy-orange) 26%);
+  --hy-hd-brown:  color-mix(in srgb, var(--hy-bg) 74%, var(--hy-brown) 26%);
+  --hy-hd-green:  color-mix(in srgb, var(--hy-bg) 74%, var(--hy-green) 26%);
+  --hy-hd-blue:   color-mix(in srgb, var(--hy-bg) 74%, var(--hy-blue) 26%);
+  --hy-hd-mauve:  color-mix(in srgb, var(--hy-bg) 74%, var(--hy-mauve) 26%);
+  --hy-hd-red:    color-mix(in srgb, var(--hy-bg) 74%, var(--hy-red) 26%);
+}
+/* 通用大模块：整面底色 + 明确边界 + 标题条 + 内容区；不用外发光撑结构 */
+.hy-mod {
+  border: var(--hy-border);
+  border-radius: var(--hy-radius);
+  margin: 0 0 var(--hy-space-3);
+  background: var(--hy-mod-blue);
+  overflow: hidden;
+}
+.hy-mod > .hy-hd, .hy-mod > h4, .hy-mod > summary {
+  margin: 0;
+  padding: var(--hy-space-2) var(--hy-space-3);
+  text-align: center;
+  font-size: var(--hy-fs-title);
+  font-weight: 700;
+  border-bottom: var(--hy-border);
+  background: var(--hy-hd-blue);
+  color: var(--SmartThemeBodyColor, #eee);
+}
+.hy-mod > .hy-bd, .hy-mod > .hy-body {
+  padding: var(--hy-space-3);
+  font-size: var(--hy-fs-body);
+  line-height: 1.55;
+}
+.hy-note { font-size: var(--hy-fs-note); opacity: .82; line-height: 1.55; margin: var(--hy-space-1) 0; }
+.hy-row { display: flex; gap: var(--hy-space-2); flex-wrap: wrap; align-items: center; }
+.hy-btn {
+  padding: var(--hy-space-2) var(--hy-space-3);
+  min-height: 34px;
+  border: var(--hy-border);
+  border-radius: 7px;
+  background: var(--hy-bg);
+  color: var(--SmartThemeBodyColor, #eee);
+  font-family: var(--hy-font);
+  font-size: var(--hy-fs-body);
+  box-shadow: var(--hy-glow);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hy-input, .hy-mod input, .hy-mod select {
+  width: 100%;
+  padding: var(--hy-space-2) var(--hy-space-3);
+  border: var(--hy-border);
+  border-radius: 7px;
+  background: var(--hy-bg-back);
+  color: var(--SmartThemeBodyColor, #eee);
+  font-family: var(--hy-font);
+  font-size: var(--hy-fs-body);
+  box-sizing: border-box;
+}
+
 #neko-api-root {
-    --neko-border: 1px solid var(--SmartThemeBorderColor, #555);
-    --neko-bg: var(--SmartThemeBlurTintColor, rgba(30,30,30,.9));
-    --neko-bg-back: var(--SmartThemeChatTintColor, rgba(20,20,20,.9));
-    font-family: "Huiwen-mincho", "汇文明朝体", serif;
-    margin: 6px 0; box-sizing: border-box; width: 100%;
+    --neko-border: var(--hy-border);
+    --neko-bg: var(--hy-bg);
+    --neko-bg-back: var(--hy-bg-back);
+    font-family: var(--hy-font);
+    font-size: var(--hy-fs-body);
+    margin: var(--hy-space-2) 0; box-sizing: border-box; width: 100%;
+    color: var(--SmartThemeBodyColor, #eee);
 }
 #neko-api-root *, #neko-model-panel * { box-sizing: border-box; }
 .neko-head { display: flex; gap: 8px; align-items: center; padding: 6px 8px; }
@@ -16,22 +109,24 @@
     border: var(--neko-border); border-radius: 8px;
 }
 .neko-module-body { padding: 6px 0 2px 10px; border-left: var(--neko-border); margin-left: 6px; }
-/* 文件夹标签：选中与内容同底色连成一体，未选退后只露头 */
-.neko-tabs { display: flex; gap: 2px; overflow-x: auto; padding: 0 6px; scrollbar-width: none; }
+/* 文件夹标签：多行全名不截断，一行约 6 个，超了换行，像浏览器标签 */
+.neko-tabs { display: flex; flex-wrap: wrap; gap: var(--hy-space-1); overflow: visible; padding: var(--hy-space-2) var(--hy-space-3) 0; scrollbar-width: none; }
 .neko-tabs::-webkit-scrollbar { display: none; }
 .neko-tab {
-    position: relative; padding: 6px 14px; cursor: pointer; white-space: nowrap;
-    background: var(--neko-bg-back); color: inherit; opacity: .65;
-    border: var(--neko-border); border-bottom: none;
-    border-radius: 10px 14px 0 0;
+    position: relative; padding: var(--hy-space-2) var(--hy-space-3); cursor: pointer;
+    white-space: normal; word-break: break-word; text-align: center;
+    flex: 0 1 calc((100% - 5 * var(--hy-space-1)) / 6);
+    min-width: 88px; font-size: var(--hy-fs-body);
+    background: var(--hy-mod-orange); color: inherit; opacity: .82;
+    border: var(--neko-border); border-radius: 8px 8px 0 0;
 }
 .neko-tab.on {
-    background: var(--neko-bg); opacity: 1; z-index: 2;
-    margin-bottom: -1px; padding-bottom: 7px;
+    background: var(--hy-hd-orange); opacity: 1; z-index: 2; font-weight: 700;
+    margin-bottom: -1px;
 }
 .neko-folder-body {
-    background: var(--neko-bg); border: var(--neko-border);
-    border-radius: 8px; padding: 10px; position: relative; z-index: 1;
+    background: var(--hy-mod-blue); border: var(--neko-border);
+    border-radius: var(--hy-radius); padding: var(--hy-space-3); position: relative; z-index: 1;
 }
 .neko-card-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .neko-now { color: #7ee787; font-size: .85em; }
@@ -86,16 +181,33 @@
     box-shadow: -5px 5px 0 5px var(--neko-bg);
 }
 
-/* 排版边距对齐：标签按字符宽、数量多自动收缩 */
-.neko-head { flex-wrap: wrap; }
-.neko-head-sub { flex: 1 1 100%; order: 3; }
-.neko-tabs { padding: 0 10px; gap: 4px; }
-.neko-tab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 6px 12px; }
-.neko-folder-body { margin: 0 2px; padding: 12px; }
-.neko-card-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
-.neko-card-btns button { width: 100%; padding: 7px 4px; white-space: nowrap; }
-.neko-module-title { padding: 9px 12px; }
-.neko-big > .neko-folder { margin-top: 6px; }
+/* 排版边距对齐：统一间距档位，标签多行全名、长模型名不竖排 */
+.neko-head { flex-wrap: wrap; padding: var(--hy-space-2) var(--hy-space-3); }
+.neko-head-sub { flex: 1 1 100%; order: 3; font-size: var(--hy-fs-note); }
+.neko-folder-body { margin: 0; padding: var(--hy-space-3); }
+.neko-card-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--hy-space-2); margin-top: var(--hy-space-2); }
+.neko-card-btns button { width: 100%; padding: var(--hy-space-2) var(--hy-space-1); white-space: nowrap; min-height: 34px; box-shadow: var(--hy-glow); }
+.neko-module-title { padding: var(--hy-space-2) var(--hy-space-3); font-size: var(--hy-fs-title); background: var(--hy-hd-blue); border: var(--neko-border); border-radius: 8px; }
+.neko-module-body { border-left: var(--neko-border); margin-left: var(--hy-space-2); padding: var(--hy-space-2) 0 var(--hy-space-1) var(--hy-space-3); }
+.neko-big > .neko-folder { margin-top: var(--hy-space-2); }
+.neko-card-sub { font-size: var(--hy-fs-note); margin: var(--hy-space-1) 0; }
+.neko-empty { font-size: var(--hy-fs-note); padding: var(--hy-space-3); }
+/* 模型下拉在标签内继承当前卡片颜色，模型名不挤成竖排 */
+.neko-model-pick select, #neko-api-root select {
+    width: 100%; min-width: 0; padding: var(--hy-space-2) var(--hy-space-3);
+    border: var(--hy-border); border-radius: 7px;
+    background: var(--hy-mod-orange); color: inherit;
+    font-family: var(--hy-font); font-size: var(--hy-fs-body);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    writing-mode: horizontal-tb; word-break: keep-all;
+}
+#neko-api-root button, #neko-model-panel button {
+    padding: var(--hy-space-2) var(--hy-space-3); min-height: 34px;
+    border: var(--hy-border); border-radius: 7px;
+    background: var(--hy-bg); color: inherit;
+    font-family: var(--hy-font); font-size: var(--hy-fs-body);
+    box-shadow: var(--hy-glow);
+}
 
 .neko-model-pick select{width:100%;padding:7px;border-radius:6px;border:var(--neko-border);background:var(--neko-bg-back);color:inherit;margin:4px 0}
 /* 左边距统一对齐标签块；正在用外发光不用草绿 */
