@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.21';
+export const ACM_VERSION = '2.0.0-neko.22';
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
 let hy4OutsideBound = false;
@@ -45,49 +45,61 @@ const normUrl = u => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
 // 密钥框防浏览器密码自动填充弹窗：new-password + 随机 name + 关大小写/拼写
 const keyInputAttrs = () => `type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" name="neko-k-${Math.random().toString(36).slice(2, 10)}"`;
 const candyClass = idx => 'candy-' + ((idx % 7) + 1);
+// .22 糖果文件夹原型（基准加载器 v1.8.4）：彩虹只转色相，HSL S100 L88 同纯度明度
+const CANDY = [
+    { name: 'red', color: '#ffc2c2' }, { name: 'orange', color: '#ffe0c2' },
+    { name: 'yellow', color: '#fffac2' }, { name: 'green', color: '#c2ffcc' },
+    { name: 'cyan', color: '#c2ffff' }, { name: 'blue', color: '#c2c2ff' },
+    { name: 'purple', color: '#e0c2ff' },
+];
+const candyOf = idx => CANDY[((idx % 7) + 7) % 7];
+// 选中标签与面板同色连体：变量挂模块根，CSS 水滴凹角/交界同吃 --tab-color
+const candyVars = idx => { const n = (((idx % 7) + 7) % 7) + 1; return `--panel-bg:var(--candy-${n});--tab-color:var(--candy-${n});--card-sub:color-mix(in srgb,var(--candy-${n}) 42%,#fffdf8);--accent:var(--candy-${n})`; };
 // .17 调色盘：标签7色 + 大模块底 + 内卡底，存服务器 settings，改 CSS 变量实时生效
 const THEME_DEFAULT = {
-    c: ['#f38ba8', '#fab387', '#f9e2af', '#a6e3a1', '#89dceb', '#89b4fa', '#cba6f7'],
-    bigFollow: true, bigBg: '#f38ba8', bigAlpha: 16,
-    innerFollow: true, innerBg: '#f38ba8', innerAlpha: 32,
+    c: CANDY.map(x => x.color),
+    bigFollow: true, bigBg: '#ffc2c2', bigAlpha: 100,
+    innerFollow: true, innerBg: '#ffc2c2', innerAlpha: 100,
 };
 function theme() {
     const s = S();
     if (!s.theme || typeof s.theme !== 'object') s.theme = JSON.parse(JSON.stringify(THEME_DEFAULT));
     const t = s.theme;
     if (!Array.isArray(t.c) || t.c.length !== 7) t.c = [...THEME_DEFAULT.c];
+    // .22 存量旧默认 7 色（没自改过）自动换糖果彩虹；自改过的色不动
+    if (t.c.join(',') === '#f38ba8,#fab387,#f9e2af,#a6e3a1,#89dceb,#89b4fa,#cba6f7') t.c = [...THEME_DEFAULT.c];
     for (const k of ['bigFollow', 'innerFollow']) if (typeof t[k] !== 'boolean') t[k] = true;
-    for (const k of ['bigBg', 'innerBg']) if (!/^#[0-9a-f]{6}$/i.test(t[k] || '')) t[k] = '#f38ba8';
+    for (const k of ['bigBg', 'innerBg']) if (!/^#[0-9a-f]{6}$/i.test(t[k] || '')) t[k] = '#ffc2c2';
     for (const k of ['bigAlpha', 'innerAlpha']) if (!Number.isFinite(+t[k])) t[k] = THEME_DEFAULT[k];
     return t;
 }
 function applyTheme(root) {
     if (!root) return;
     const t = theme();
-    t.c.forEach((hex, i) => root.style.setProperty('--neko-c' + (i + 1), /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : THEME_DEFAULT.c[i]));
-    root.style.setProperty('--neko-big-alpha', Math.min(90, Math.max(0, +t.bigAlpha)) + '%');
-    root.style.setProperty('--neko-inner-alpha', Math.min(95, Math.max(0, +t.innerAlpha)) + '%');
+    // .22 纯色连体：调色盘 7 色驱动标签/面板实色，不做透明浓度（透底会破交界同色）
+    t.c.forEach((hex, i) => root.style.setProperty('--candy-' + (i + 1), /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : THEME_DEFAULT.c[i]));
     if (t.bigFollow) root.style.removeProperty('--neko-big-bg');
-    else root.style.setProperty('--neko-big-bg', `color-mix(in srgb, ${t.bigBg} ${Math.min(90, Math.max(0, +t.bigAlpha))}%, transparent)`);
+    else root.style.setProperty('--neko-big-bg', t.bigBg);
     if (t.innerFollow) root.style.removeProperty('--neko-inner-bg');
-    else root.style.setProperty('--neko-inner-bg', `color-mix(in srgb, ${t.innerBg} ${Math.min(95, Math.max(0, +t.innerAlpha))}%, transparent)`);
+    else root.style.setProperty('--neko-inner-bg', t.innerBg);
 }
 function paletteHtml() {
     if (!S().moduleOpen.palette) return '';
     const t = theme();
     const swatch = (label, attrs, val) => `<label class="neko-swatch"><span>${label}</span><input type="color" ${attrs} value="${esc(val)}"></label>`;
-    return `<section class="neko-palette" data-palette>
-        <div class="neko-palette-head"><b>◐ 调色盘</b><span>改色实时生效，存服务器</span><button data-act="palette-reset">恢复默认</button></div>
+    return `<section class="card neko-palette" data-palette>
+        <button class="card-header" type="button" data-fold><span class="card-title">◐ 调色盘</span><span class="arrow">▼</span></button>
+        <div class="card-content">
+        <div class="neko-palette-head"><span class="hint">改色实时生效，存服务器；默认彩虹同纯度明度只转色相</span><button class="btn" data-act="palette-reset">恢复默认</button></div>
         <div class="neko-palette-row">${t.c.map((hex, i) => swatch('标签' + (i + 1), `data-theme-c="${i}"`, hex)).join('')}</div>
         <div class="neko-palette-row">
             <label><input type="checkbox" data-theme="bigFollow" ${t.bigFollow ? 'checked' : ''}> 大模块底跟随选中标签</label>
             ${swatch('大模块底', 'data-theme="bigBg"', t.bigBg)}
-            <label>浓度 <input type="range" min="0" max="90" data-theme="bigAlpha" value="${+t.bigAlpha}"> <span data-alpha-val="bigAlpha">${+t.bigAlpha}%</span></label>
         </div>
         <div class="neko-palette-row">
-            <label><input type="checkbox" data-theme="innerFollow" ${t.innerFollow ? 'checked' : ''}> 内卡底跟随选中标签（深一档）</label>
-            ${swatch('内卡底', 'data-theme="innerBg"', t.innerBg)}
-            <label>浓度 <input type="range" min="0" max="95" data-theme="innerAlpha" value="${+t.innerAlpha}"> <span data-alpha-val="innerAlpha">${+t.innerAlpha}%</span></label>
+            <label><input type="checkbox" data-theme="innerFollow" ${t.innerFollow ? 'checked' : ''}> 内层文件夹底跟随选中标签</label>
+            ${swatch('内层底', 'data-theme="innerBg"', t.innerBg)}
+        </div>
         </div>
     </section>`;
 }
@@ -432,50 +444,54 @@ function openModelPanel(selectEl) {
 let selectedSchemeId = '';
 function moduleHtml(id, title, inner) {
     const open = !!S().moduleOpen[id];
-    // Ver1229_6 真用框架折叠结构：hy4-fold 卡片 + hy4-body 内容区，文本不改
-    return `<details class="hy4-fold" data-module="${id}" ${open ? 'open' : ''}>
-        <summary data-toggle="${id}">${esc(title)}</summary>
-        <div class="hy4-body">${inner}</div>
-    </details>`;
+    // .22 分组 = 原型卡片折叠：card-header 点开合（data-toggle 旧绑定不变），真折叠不长页
+    return `<div class="card hy4-fold${open ? '' : ' collapsed'}" data-module="${id}">
+        <button class="card-header" type="button" data-toggle="${id}"><span class="card-title">${esc(title)}</span><span class="arrow">▼</span></button>
+        <div class="card-content hy4-body">${inner}</div>
+    </div>`;
+}
+function cardHtml(title, inner, badge = '') {
+    return `<div class="card"><button class="card-header" type="button" data-fold><span class="card-title">${esc(title)}${badge ? ` <span class="badge">${esc(badge)}</span>` : ''}</span><span class="arrow">▼</span></button><div class="card-content">${inner}</div></div>`;
 }
 function schemeCard(sc) {
     const active = S().activeSchemeId === sc.id;
+    const collapsed = !!S().moduleOpen['card:' + sc.id];
     const h = sc.health ? `<div class="neko-health ${sc.health.status}"><span class="neko-dot">●</span> ${esc(sc.health.label)}</div>` : '';
-    // Ver1229_6 渠道卡：hy4-card > hy4-panel > hy4-grid > hy4-cell 真嵌套；模型下拉独立子块横向
-    return `<div class="hy4-card neko-card${active ? ' active' : ''}" data-id="${sc.id}">
-      <div class="hy4-tabs"><span class="hy4-tab on">${esc(sc.name)}</span></div>
-      <div class="hy4-panel">
-        <div class="hy4-head">${esc(sc.name)} ${active ? '· 当前在用' : ''}</div>
-        <div class="hy4-grid">
-          <div class="hy4-cell c1"><div class="hy4-note">地址：${esc(sc.url || '没填')}</div><div class="hy4-note">密钥：${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'}</div>${h}</div>
-          <div class="hy4-cell c2"><div class="hy4-row"><button class="hy4-btn" data-act="detect">检测</button><button class="hy4-btn" data-act="edit">编辑</button><button class="hy4-btn" data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button></div></div>
-          <div class="hy4-cell c3 wide"><div class="neko-model-pick"><select data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div></div>
-          <div class="hy4-cell wide"><div class="hy4-row"><button class="hy4-btn" data-act="apply">应用</button><button class="hy4-btn" data-act="fillkey">填新密钥</button><button class="hy4-btn" data-act="del">删除</button></div></div>
-        </div>
+    // .22 渠道卡 = 原型 card 折叠；data-act/data-model-pick/data-id 全保留，旧 key/url 不动
+    return `<div class="card neko-card${active ? ' active' : ''}${collapsed ? ' collapsed' : ''}" data-id="${sc.id}">
+      <button class="card-header" type="button" data-fold="card:${sc.id}"><span class="card-title">${esc(sc.name)}${active ? ' <span class="badge neko-now">当前在用</span>' : ''}${sc.fav ? ' <span class="badge">★</span>' : ''}</span><span class="arrow">▼</span></button>
+      <div class="card-content">
+        <div class="kv-row"><span class="kv-label">地址</span><span class="kv-val">${esc(sc.url || '没填')}</span></div>
+        <div class="kv-row"><span class="kv-label">密钥</span><span class="kv-val">${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'}</span></div>
+        ${h}
+        <div class="neko-model-pick"><select class="input" data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
+        <div class="btn-row"><button class="btn primary" data-act="apply">应用</button><button class="btn" data-act="detect">检测</button><button class="btn" data-act="edit">编辑</button><button class="btn" data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button><button class="btn" data-act="fillkey">填新密钥</button><button class="btn" data-act="del">删除</button></div>
       </div>
     </div>`;
 }
 function folderTabs(schemes) {
-    if (!schemes.length) return '<div class="neko-empty">还没有方案，去「新建」加一个，或等迁移完成</div>';
+    if (!schemes.length) return '<div class="neko-empty hint">还没有方案，去「新建」加一个，或等迁移完成</div>';
     const sel = schemes.find(x => x.id === selectedSchemeId) || schemes[0];
     const selIdx = Math.max(0, schemes.indexOf(sel));
-    // Ver1229_6 文件夹标签连体：标签条 + 整面面板，暴力填底色，不做水滴伪元素
-    return `<div class="hy4-card neko-folder ${candyClass(selIdx)}">
-      <div class="hy4-tabs">${schemes.map(sc =>
-        `<button class="hy4-tab${sc.id === sel.id ? ' on' : ''}" data-tab="${sc.id}">${esc(sc.name)}</button>`).join('')}</div>
-      <div class="hy4-panel">${schemeCard(sel)}</div>
+    // .22 内层文件夹：标签连体水滴凹角，选中与面板同色，首标签左缘齐平
+    return `<div class="shell neko-folder ${candyClass(selIdx)}" style="${candyVars(selIdx)}">
+      <div class="tabs hy4-tabs">${schemes.map((sc, i) =>
+        `<button class="tab hy4-tab${sc.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-tab="${sc.id}">${esc(sc.name)}</button>`).join('')}</div>
+      <div class="folder-body hy4-panel"><section class="page active">${schemeCard(sel)}</section></div>
     </div>`;
 }
 function bigModule(id, title, tabs) {
-    const open = S().moduleOpen[id] !== false;
     const selId = S().moduleOpen['tab:' + id] || tabs[0].id;
     const sel = tabs.find(t => t.id === selId) || tabs[0];
     const selIdx = Math.max(0, tabs.indexOf(sel));
-    // Ver1229_6 顶层大模块 = 文件夹标签连体；面板内再套 hy4-grid 子块
-    return `<section class="hy4-card neko-big" data-big="${id}">
-      <div class="hy4-tabs">${tabs.map(t =>
-        `<button class="hy4-tab${t.id === sel.id ? ' on' : ''}" data-bigtabs="${id}:${t.id}">${esc(t.label)}</button>`).join('')}</div>
-      ${open ? `<div class="hy4-panel"><div class="hy4-head">${esc(title)}</div><div class="hy4-grid"><div class="hy4-cell wide ${candyClass(selIdx)}">${sel.inner}</div></div></div>` : ''}
+    // .22 顶层大模块 = 原型 shell：tabs + folder-body + page 真分页，只渲染选中页
+    return `<section class="shell neko-big" data-big="${id}" style="${candyVars(selIdx)}">
+      <div class="tabs hy4-tabs">${tabs.map((t, i) =>
+        `<button class="tab hy4-tab${t.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-bigtabs="${id}:${t.id}">${esc(t.label)}</button>`).join('')}</div>
+      <div class="folder-body hy4-panel">
+        <div class="topbar"><div class="brand"><span>${esc(title)}</span><span class="badge">${esc(sel.label)}</span></div></div>
+        <section class="page active">${sel.inner}</section>
+      </div>
     </section>`;
 }
 
@@ -536,29 +552,29 @@ function render() {
     const favs = s.schemes.filter(x => x.fav).sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
     const groups = [...new Set(s.schemes.map(x => x.group || '未分组'))];
     const report = s.migrationReport;
-    const newForm = `<div class="neko-form">
-            <input id="neko-f-name" placeholder="渠道名（方案名）">
-            <input id="neko-f-url" placeholder="地址 https://…/v1">
-            <input id="neko-f-key" placeholder="密钥" ${keyInputAttrs()}>
-            <input id="neko-f-model" placeholder="模型（可空）">
-            <input id="neko-f-group" placeholder="分组（可空）">
+    const newForm = cardHtml('新建方案', `<div class="neko-form">
+            <input class="input" id="neko-f-name" placeholder="渠道名（方案名）">
+            <input class="input" id="neko-f-url" placeholder="地址 https://…/v1">
+            <input class="input" id="neko-f-key" placeholder="密钥" ${keyInputAttrs()}>
+            <input class="input" id="neko-f-model" placeholder="模型（可空）">
+            <input class="input" id="neko-f-group" placeholder="分组（可空）">
             <label><input type="checkbox" id="neko-f-fav"> 收藏</label>
             <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
-            <button data-act="create">保存为方案</button></div>`;
+            <div class="btn-row"><button class="btn primary" data-act="create">保存为方案</button></div></div>`);
     root.innerHTML = `
-    <div class="neko-head hy4-head"><b>neko API</b><span class="neko-head-sub">Ver1229_6</span><button data-act="native-toggle">原生</button><button data-act="palette-toggle" title="调色盘：改大模块/内卡/标签颜色" aria-label="调色盘">◐</button><span class="neko-head-sub">${s.schemes.length} 个方案</span><span style="flex:1"></span><button data-act="newver" class="neko-new" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button data-act="hotupdate" title="只拉仓库，不刷新网页">v${ACM_VERSION} 更新</button></div>
+    <div class="neko-head topbar"><div class="brand"><span>neko API</span><span class="badge">v${ACM_VERSION}</span><span class="badge">${s.schemes.length} 个方案</span></div><div class="btn-row"><button class="btn" data-act="native-toggle">原生</button><button class="btn" data-act="palette-toggle" title="调色盘：改标签/面板颜色" aria-label="调色盘">◐</button><button class="btn neko-new" data-act="newver" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button class="btn" data-act="hotupdate" title="只拉仓库，不刷新网页">更新</button></div></div>
     ${paletteHtml()}
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
         { id: 'new', label: '新建', inner: newForm },
-        { id: 'groups', label: '分组', inner: groups.map(g => moduleHtml('group:' + g, g, folderTabs(s.schemes.filter(x => (x.group || '未分组') === g)))).join('') },
-        { id: 'templates', label: '模板', inner: URL_TEMPLATES.map(([n, u]) => `<div class="neko-model-row" data-template="${esc(u)}" data-tname="${esc(n)}"><span>${esc(n)}</span><small>${esc(u)}</small></div>`).join('') },
-        { id: 'pending', label: '？待定', inner: `<button data-act="snap-save">存分组快照</button>` + (s.snapshots || []).map((sn, i) => `<div class="neko-model-row"><span>${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button data-snap="${i}">恢复</button></div>`).join('') },
+        { id: 'groups', label: '分组', inner: groups.length ? groups.map(g => moduleHtml('group:' + g, g, folderTabs(s.schemes.filter(x => (x.group || '未分组') === g)))).join('') : '<div class="neko-empty hint">还没有分组</div>' },
+        { id: 'templates', label: '模板', inner: cardHtml('地址模板', '<div class="list">' + URL_TEMPLATES.map(([n, u]) => `<div class="list-item neko-model-row" data-template="${esc(u)}" data-tname="${esc(n)}"><span class="list-name">${esc(n)}</span><small class="hint">${esc(u)}</small></div>`).join('') + '</div>') },
+        { id: 'pending', label: '？待定', inner: cardHtml('分组快照', `<div class="btn-row"><button class="btn" data-act="snap-save">存分组快照</button></div><div class="list">` + (s.snapshots || []).map((sn, i) => `<div class="list-item neko-model-row"><span class="list-name">${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button class="btn" data-snap="${i}">恢复</button></div>`).join('') + '</div>') },
     ])}
     ${bigModule('other', '其他', [
-        { id: 'conn', label: '连接', inner: '<div class="neko-conn"><button data-act="connect">连接</button><button data-act="extra">附加参数</button><span class="neko-valid" data-conn-status>● 未连接</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>' },
-        { id: 'post', label: '提示词后处理', inner: '<div data-native-slot="post"></div>' },
-        { id: 'chat', label: '底部 API 聊天补全', inner: '<div data-native-slot="chat"></div>' },
+        { id: 'conn', label: '连接', inner: cardHtml('连接', '<div class="neko-conn"><div class="btn-row"><button class="btn primary" data-act="connect">连接</button><button class="btn" data-act="extra">附加参数</button></div><span class="neko-valid" data-conn-status>● 未连接</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>') },
+        { id: 'post', label: '提示词后处理', inner: cardHtml('提示词后处理', '<div data-native-slot="post"></div>') },
+        { id: 'chat', label: '底部 API 聊天补全', inner: cardHtml('底部 API 聊天补全', '<div data-native-slot="chat"></div>') },
     ])}
     `;
     applyTheme(root);
@@ -594,6 +610,12 @@ function render() {
         const id = b.dataset.toggle; s.moduleOpen[id] = !s.moduleOpen[id]; save(); render();
     });
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { selectedSchemeId = b.dataset.tab; render(); });
+    // .22 卡片真折叠：原地 toggle 不 render，带 id 的存 moduleOpen 跨刷新保留
+    root.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
+        const card = b.closest('.card'); if (!card) return;
+        card.classList.toggle('collapsed');
+        if (b.dataset.fold) { s.moduleOpen[b.dataset.fold] = card.classList.contains('collapsed'); save(); }
+    });
     root.querySelector('[data-act="native-toggle"]').onclick = e => {
         nativeMode = !nativeMode;
         if (nativeMode) showNative(root); else hideNative(root);
@@ -715,12 +737,7 @@ function render() {
         s.schemes.push(sc); selectedSchemeId = sc.id; save(); render();
         toastr.success(`方案「${name}」已保存`, 'neko API');
     });
-    root.querySelectorAll('[data-template]').forEach(row => row.onclick = () => {
-        s.moduleOpen.new = true; save(); render();
-        const r2 = document.querySelector('#neko-api-root');
-        r2.querySelector('#neko-f-name').value = row.dataset.tname;
-        r2.querySelector('#neko-f-url').value = row.dataset.template;
-    });
+    // .22 删重复模板绑定：后一份覆盖先一份且不切「新建」页，点模板必报错不填表
     root.querySelector('[data-act="snap-save"]')?.addEventListener('click', () => {
         if (!Array.isArray(s.snapshots)) s.snapshots = [];
         s.snapshots.unshift({ at: Date.now(), assignments: s.schemes.map(x => ({ id: x.id, name: x.name, group: x.group || '', fav: !!x.fav })) });
@@ -755,7 +772,7 @@ function render() {
                 render();
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★' : '☆'; } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
-                card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input data-fk ${keyInputAttrs()} placeholder="填新密钥"><button data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
+                card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input class="input" data-fk ${keyInputAttrs()} placeholder="填新密钥"><button class="btn primary" data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
                 if (!key) return;
                 if (s.schemes.some(x => x.id !== sc.id && (x.key === key || (x.extraKeys || []).includes(key)))
                     && !confirm('这个 key 已在其他方案里（重复key），仍要用？')) return;
@@ -769,10 +786,10 @@ function render() {
                 }
             } else if (act === 'edit') {
                 card.insertAdjacentHTML('beforeend', `<div class="neko-form neko-edit-form">
-                    <input data-e="url" value="${esc(sc.url)}" placeholder="地址">
-                    <input data-e="key" ${keyInputAttrs()} placeholder="密钥（留空不改）">
-                    <input data-e="model" value="${esc(sc.model || '')}" placeholder="模型">
-                    <button data-e="save">保存</button><button data-e="cancel">取消</button></div>`);
+                    <input class="input" data-e="url" value="${esc(sc.url)}" placeholder="地址">
+                    <input class="input" data-e="key" ${keyInputAttrs()} placeholder="密钥（留空不改）">
+                    <input class="input" data-e="model" value="${esc(sc.model || '')}" placeholder="模型">
+                    <div class="btn-row"><button class="btn primary" data-e="save">保存</button><button class="btn" data-e="cancel">取消</button></div></div>`);
                 const form = card.querySelector('.neko-edit-form');
                 form.querySelector('[data-e="cancel"]').onclick = () => form.remove();
                 form.querySelector('[data-e="save"]').onclick = async () => {

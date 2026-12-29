@@ -651,3 +651,96 @@
 #neko-model-panel .neko-model-row>.neko-star{flex:0 0 auto}
 #neko-api-root .neko-model-row>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 #neko-api-root .neko-model-row>small{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;text-align:right}
+
+/* .22 糖果文件夹原型同步（基准加载器 v1.8.4，作用域隔离 #neko-api-root/#neko-model-panel）
+   纯色禁暗黑/渐变/外发光（水滴凹角 radial 除外）；彩虹只转色相同纯度明度 HSL S100 L88；
+   文字固定深墨 #2b2326，白底不白字；按钮单行；标签连体交界无黑线，头尾齐平。 */
+#neko-api-root,#neko-model-panel{--border:#2b2326;--border-w:2px;--tab-radius:12px;--scoop:12px;--panel-bg:#ffc2c2;--card-bg:#fffdf8;--card-sub:#ffe0e0;--text:#2b2326;--muted:#6e5f64;--accent:#ffc2c2;--tab-color:#ffc2c2;--candy-1:#ffc2c2;--candy-2:#ffe0c2;--candy-3:#fffac2;--candy-4:#c2ffcc;--candy-5:#c2ffff;--candy-6:#c2c2ff;--candy-7:#e0c2ff;color:#2b2326!important;font-size:14px;line-height:1.45}
+#neko-api-root{padding:0!important;margin:8px 0}
+#neko-api-root *,#neko-model-panel *{box-sizing:border-box;box-shadow:none!important;text-shadow:none!important}
+#neko-api-root .shell{width:100%;max-width:100%;margin:0 auto 12px}
+#neko-api-root .shell.neko-folder{margin:0}
+#neko-api-root .tabs{display:flex;align-items:flex-end;flex-wrap:wrap;gap:4px;padding:0!important;position:relative;z-index:3;overflow:visible}
+#neko-api-root .tabs::-webkit-scrollbar{display:none}
+#neko-api-root button.tab{appearance:none;border:var(--border-w) solid var(--border)!important;border-bottom:none!important;border-radius:var(--tab-radius) var(--tab-radius) 0 0;padding:8px 14px 10px;min-height:0;font-size:13px;font-weight:700;color:var(--text)!important;cursor:pointer;white-space:nowrap;position:relative;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;transition:padding-bottom .12s ease}
+#neko-api-root button.tab[data-theme="red"]{background:var(--candy-1)!important}
+#neko-api-root button.tab[data-theme="orange"]{background:var(--candy-2)!important}
+#neko-api-root button.tab[data-theme="yellow"]{background:var(--candy-3)!important}
+#neko-api-root button.tab[data-theme="green"]{background:var(--candy-4)!important}
+#neko-api-root button.tab[data-theme="cyan"]{background:var(--candy-5)!important}
+#neko-api-root button.tab[data-theme="blue"]{background:var(--candy-6)!important}
+#neko-api-root button.tab[data-theme="purple"]{background:var(--candy-7)!important}
+#neko-api-root button.tab:not(.active){opacity:.86;margin-bottom:0;padding-bottom:7px;z-index:1}
+#neko-api-root button.tab.active{opacity:1;padding-bottom:12px;margin-bottom:calc(var(--border-w)*-1);z-index:3;background:var(--tab-color)!important}
+#neko-api-root button.tab.active::before,#neko-api-root button.tab.active::after{content:"";position:absolute;bottom:calc(var(--border-w)*-1);width:var(--scoop);height:calc(var(--scoop) + var(--border-w));pointer-events:none;-webkit-mask-image:none;mask-image:none}
+#neko-api-root button.tab.active::before{left:calc(var(--scoop)*-1 - var(--border-w));background:radial-gradient(circle at 0 0,transparent calc(var(--scoop) - .5px),var(--tab-color) calc(var(--scoop) - .5px),var(--tab-color) var(--scoop),var(--tab-color) calc(var(--scoop) + .5px))}
+#neko-api-root button.tab.active::after{right:calc(var(--scoop)*-1 - var(--border-w));background:radial-gradient(circle at 100% 0,transparent calc(var(--scoop) - .5px),var(--tab-color) calc(var(--scoop) - .5px),var(--tab-color) var(--scoop),var(--tab-color) calc(var(--scoop) + .5px))}
+/* 头尾齐平：首标签与面板左缘齐平，面板左上直角，外侧凹角去掉防叠角 */
+#neko-api-root button.tab:first-child.active::before{display:none}
+#neko-api-root .folder-body{background:var(--panel-bg)!important;border:var(--border-w) solid var(--border)!important;border-radius:0 14px 14px 14px;padding:14px!important;position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;margin:0!important}
+/* 调色盘自定义大/内底时仍纯色连体（跟随选中标签时变量不存在，吃 --panel-bg） */
+#neko-api-root .neko-big>.folder-body{background:var(--neko-big-bg,var(--panel-bg))!important}
+#neko-api-root .neko-folder>.folder-body{background:var(--neko-inner-bg,var(--panel-bg))!important}
+#neko-api-root .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 0 2px;flex-wrap:wrap}
+#neko-api-root .neko-head.topbar{padding:0 0 10px}
+#neko-api-root .brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;color:var(--text);flex-wrap:wrap;min-width:0}
+#neko-api-root .badge{display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;font-size:11px;font-weight:700;border-radius:6px;border:1.5px solid var(--border);background:var(--card-bg);line-height:1.2;white-space:nowrap;color:var(--text)}
+#neko-api-root .page{display:none;flex-direction:column;gap:12px}
+#neko-api-root .page.active{display:flex}
+#neko-api-root .card{background:var(--card-bg);border:var(--border-w) solid var(--border);border-radius:12px;overflow:hidden;margin:0}
+#neko-api-root button.card-header{width:100%;appearance:none;border:none!important;background:var(--card-sub)!important;padding:10px 12px;min-height:0;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;color:#2b2326!important;font-size:14px;font-weight:700;text-align:left;border-bottom:1.5px solid var(--border)!important;border-radius:0;white-space:nowrap}
+#neko-api-root .card.collapsed .card-header{border-bottom:none!important}
+#neko-api-root .card-title{display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#neko-api-root .arrow{font-size:12px;line-height:1;flex-shrink:0;transition:transform .15s ease}
+#neko-api-root .card.collapsed .arrow{transform:rotate(-90deg)}
+#neko-api-root .card-content{padding:12px;display:flex;flex-direction:column;gap:10px}
+#neko-api-root .card.collapsed .card-content{display:none}
+#neko-api-root .kv-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px}
+#neko-api-root .kv-label{color:var(--muted);flex-shrink:0}
+#neko-api-root .kv-val{font-weight:700;text-align:right;word-break:break-all;color:var(--text)}
+#neko-api-root .hint,#neko-api-root .neko-empty{font-size:12px;color:var(--muted)!important;line-height:1.45;overflow-wrap:anywhere;opacity:1;padding:0}
+#neko-api-root .btn-row{display:flex;gap:8px;flex-wrap:wrap}
+#neko-api-root button.btn,#neko-model-panel button{appearance:none;border:1.5px solid var(--border)!important;border-radius:8px;background:#fff!important;color:var(--text)!important;font-size:12px;font-weight:700;padding:7px 12px;min-height:0;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;flex:0 1 auto;min-width:0}
+#neko-api-root button.btn.primary{background:var(--accent)!important}
+#neko-api-root button.btn:active,#neko-model-panel button:active{transform:scale(.98);filter:none}
+#neko-api-root button:hover,#neko-model-panel button:hover{filter:none}
+#neko-api-root .input,#neko-api-root input[type="text"],#neko-api-root input[type="password"],#neko-api-root input:not([type]),#neko-api-root select,#neko-api-root [data-native-slot] input,#neko-api-root [data-native-slot] select,#neko-model-panel .neko-search,#neko-model-panel select{width:100%;border:1.5px solid var(--border)!important;border-radius:8px;background:#fff!important;color:var(--text)!important;padding:7px 10px;font-size:13px;outline:none;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#neko-api-root .input::placeholder,#neko-api-root input::placeholder{color:#6e5f64!important;opacity:1}
+#neko-api-root label{color:var(--text)}
+#neko-api-root .list{display:flex;flex-direction:column;gap:6px}
+#neko-api-root .list-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;background:#fff;font-size:13px;color:var(--text);cursor:pointer}
+#neko-api-root .list-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#neko-api-root .list-item small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#neko-api-root .neko-form{display:flex;flex-direction:column;gap:10px;padding:0}
+#neko-api-root .neko-card>.neko-form{padding:12px;border-top:1.5px solid var(--border)}
+#neko-api-root .neko-health{display:block;margin-top:0;color:var(--text)!important;opacity:1;font-size:12px}
+#neko-api-root .neko-health .neko-dot{color:#2e9e4f}
+#neko-api-root .neko-health.dead .neko-dot{color:#d64545}
+#neko-api-root .neko-health.limited .neko-dot,#neko-api-root .neko-health.unknown .neko-dot{color:#d98a1f}
+#neko-api-root .neko-valid{color:var(--text);font-size:13px;font-weight:700;white-space:nowrap}
+#neko-api-root .neko-valid .neko-dot,#neko-api-root .neko-valid.ok{color:#2e9e4f}
+#neko-api-root .neko-now{color:var(--text)}
+#neko-api-root .neko-conn{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+#neko-api-root .neko-native-label{margin:8px 0 2px;color:var(--muted);font-size:12px;font-weight:700}
+#neko-api-root [data-native-slot]{display:flex;flex-direction:column;gap:6px}
+#neko-api-root .neko-palette{border:var(--border-w) solid var(--border);border-radius:12px;padding:0;margin:0 0 12px;background:var(--card-bg)}
+#neko-api-root .neko-palette-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+#neko-api-root .neko-palette-head .hint{flex:1;min-width:0}
+#neko-api-root .neko-palette-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0}
+#neko-api-root .neko-swatch{display:inline-flex;gap:4px;align-items:center;color:var(--text)}
+#neko-api-root .neko-palette input[type="color"]{width:38px;height:28px;padding:0;border:1.5px solid var(--border);border-radius:6px;background:#fff;cursor:pointer}
+#neko-api-root button.neko-new{background:var(--candy-1)!important;font-weight:800}
+#neko-api-root .neko-pressing{filter:none;transform:scale(.98)}
+/* 模型面板：白卡纯色，深墨字，选中 chip 吃当前糖果色 */
+#neko-model-panel{background:var(--card-bg)!important;border:var(--border-w) solid var(--border)!important;border-radius:12px;color:var(--text)!important;padding:12px}
+#neko-model-panel.neko-model-inline{position:static;transform:none;width:100%;max-height:none;overflow:visible;margin:0}
+#neko-model-panel .neko-panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--text)}
+#neko-model-panel .neko-search{margin:8px 0}
+#neko-model-panel .neko-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;align-items:center;color:var(--text);font-size:12px}
+#neko-model-panel button.neko-chip.on{background:var(--candy-3)!important;outline:none}
+#neko-model-panel .neko-model-row{display:flex;gap:8px;align-items:center;padding:8px 10px;margin:6px 0;border:1.5px solid var(--border);border-radius:8px;background:#fff;color:var(--text);cursor:pointer;font-size:13px}
+#neko-model-panel .neko-model-row:hover{background:var(--card-sub)}
+#neko-model-panel .neko-model-row>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#neko-model-panel .neko-model-row>.neko-think{flex:0 0 auto;width:auto!important;max-width:40%}
+#neko-model-panel .neko-panel-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;color:var(--muted);font-size:12px}
+#neko-api-root button,#neko-api-root input,#neko-api-root select,#neko-api-root textarea,#neko-model-panel button,#neko-model-panel input,#neko-model-panel select{color:#2b2326!important}
