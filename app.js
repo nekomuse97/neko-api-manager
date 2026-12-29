@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.18';
+export const ACM_VERSION = '2.0.0-neko.19';
 const MODULE = 'neko-api-manager';
 const OLD_MODULE = 'api-config-manager';
 const SECRET_KEY = SECRET_KEYS.CUSTOM;
@@ -225,6 +225,16 @@ async function applyScheme(scheme) {
         if (scheme.url && normUrl(oai_settings.custom_url) !== normUrl(scheme.url)) throw new Error('URL 没切过去，已回滚');
         if (scheme.model && oai_settings.custom_model !== scheme.model) throw new Error('模型没切过去，已回滚');
         S().activeSchemeId = scheme.id; scheme.lastUsedAt = Date.now(); save();
+        // .19 原生「可用模型」同步：应用只写 custom_model 不拉列表，原生下拉停在 None。
+        // 用已检测的 scheme.models 灌回原生下拉；没缓存就后台检测完再灌，不阻塞应用。
+        syncNativeModelList(scheme);
+        if (!scheme.models?.length) {
+            detectScheme(scheme).then(h => {
+                if (h.models?.length && S().activeSchemeId === scheme.id) {
+                    scheme.health = h; save(); syncNativeModelList(scheme); render();
+                }
+            }).catch(() => { /* 检测失败保持存量名标注，不判死 */ });
+        }
         toastr.success(`已切换到「${scheme.name}」`, 'neko API');
         render();
     } catch (e) {
@@ -255,6 +265,42 @@ async function detectScheme(scheme) {
     } catch (e) {
         return { status: 'unknown', label: '超时/网络未知（不判死）' };
     }
+}
+
+// 把方案模型列表同步进原生「可用模型」下拉（.model_custom_select）。
+// 方案模型名不在列表里时单独加一项并标注存量名，不冒充列表里有。
+function syncNativeModelList(scheme) {
+    const models = Array.isArray(scheme.models) ? scheme.models.filter(Boolean) : [];
+    const current = scheme.model || '';
+    document.querySelectorAll('.model_custom_select, #model_custom_select').forEach(sel => {
+        sel.innerHTML = '';
+        const none = document.createElement('option');
+        none.value = ''; none.textContent = 'None';
+        sel.appendChild(none);
+        for (const m of models) {
+            const opt = document.createElement('option');
+            opt.value = m; opt.textContent = m;
+            sel.appendChild(opt);
+        }
+        if (current && !models.includes(current)) {
+            const opt = document.createElement('option');
+            opt.value = current;
+            opt.textContent = `${current}（存量方案名，列表里没有）`;
+            sel.appendChild(opt);
+        }
+        sel.value = current;
+    });
+}
+function syncNativeModelValue(model) {
+    if (!model) return;
+    document.querySelectorAll('.model_custom_select, #model_custom_select').forEach(sel => {
+        if (![...sel.options].some(o => o.value === model)) {
+            const opt = document.createElement('option');
+            opt.value = model; opt.textContent = model;
+            sel.appendChild(opt);
+        }
+        sel.value = model;
+    });
 }
 
 const URL_TEMPLATES = [
@@ -346,6 +392,7 @@ function openModelPanel(selectEl) {
             selectEl.dispatchEvent(new Event('input', { bubbles: true }));
             selectEl.dispatchEvent(new Event('change', { bubbles: true }));
             setField('#custom_model_id', m); oai_settings.custom_model = m; selectEl.value = m; selectEl.dispatchEvent(new Event('change'));
+            syncNativeModelValue(m);
             panel.remove();
         };
         panel.querySelectorAll('.neko-model-row[data-model]').forEach(row => row.onclick = () => pick(row.dataset.model));
@@ -681,7 +728,9 @@ function render() {
             if (act === 'apply') applyScheme(sc);
             else if (act === 'detect') {
                 b.textContent = '检测中…';
-                sc.health = await detectScheme(sc); save(); render();
+                sc.health = await detectScheme(sc); save();
+                if (S().activeSchemeId === sc.id) syncNativeModelList(sc);
+                render();
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★' : '☆'; } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
                 card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input data-fk ${keyInputAttrs()} placeholder="填新密钥"><button data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));

@@ -318,3 +318,10 @@
 }
 #neko-model-panel.neko-model-inline .neko-model-row{border-bottom:none;border-radius:6px}
 #neko-model-panel.neko-model-inline .neko-model-row:hover{background:color-mix(in srgb,var(--neko-cur,#f38ba8) 22%,transparent)}
+/* .19 春联修复：酒馆原生 .drawer-content select{width:100%} 把思考下拉撑满整行，
+   模型名 span(flex:1+break-all) 被挤到一字宽逐字竖排。下拉限宽、星标定宽、名字保底。 */
+#neko-model-panel .neko-model-row>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#neko-model-panel .neko-model-row>.neko-think{flex:0 0 auto;width:auto!important;max-width:40%;margin-bottom:0}
+#neko-model-panel .neko-model-row>.neko-star{flex:0 0 auto}
+#neko-api-root .neko-model-row>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+#neko-api-root .neko-model-row>small{flex:0 1 auto;min-width:0;overflow-wrap:anywhere;text-align:right}
