@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.31';
+export const ACM_VERSION = '2.0.0-neko.32';
 // 切片4（.31）：统一 scope 登记——凡活得比一次 render 久的观察器/全局监听/定时器
 // 全经它登记，unmount 一次 dispose 对称摘除，匿名监听改具名可摘。render 内子节点
 // 监听随 innerHTML 重建自然销毁，不进 scope（登记只会攒死引用、计数虚涨）。

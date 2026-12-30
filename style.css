@@ -677,7 +677,7 @@
 #neko-api-root button.tab.active::after{right:calc(var(--scoop)*-1 - var(--border-w));background:radial-gradient(circle at 100% 0,transparent calc(var(--scoop) - .5px),var(--tab-color) calc(var(--scoop) - .5px),var(--tab-color) var(--scoop),var(--tab-color) calc(var(--scoop) + .5px))}
 /* 头尾齐平：首标签与面板左缘齐平，面板左上直角，外侧凹角去掉防叠角 */
 #neko-api-root button.tab:first-child.active::before{display:none}
-#neko-api-root .folder-body{background:var(--panel-bg)!important;border:var(--border-w) solid var(--border)!important;border-radius:0 14px 14px 14px;padding:14px!important;position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;margin:0!important}
+#neko-api-root .folder-body{background:var(--panel-bg)!important;border:var(--border-w) solid var(--border)!important;border-radius:14px;padding:14px!important;position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;margin:0!important}
 /* 调色盘自定义大/内底时仍纯色连体（跟随选中标签时变量不存在，吃 --panel-bg） */
 #neko-api-root .neko-big>.folder-body{background:var(--neko-big-bg,var(--panel-bg))!important}
 #neko-api-root .neko-folder>.folder-body{background:var(--neko-inner-bg,var(--panel-bg))!important}
