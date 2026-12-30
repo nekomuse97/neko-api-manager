@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.23';
+export const ACM_VERSION = '2.0.0-neko.24';
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
 let hy4OutsideBound = false;
@@ -547,6 +547,9 @@ function showNative(root) {
 function render() {
     const root = document.querySelector('#neko-api-root');
     if (!root) return;
+    // .24 防抽筋：重建 innerHTML 前锁住容器高度，建完下一帧释放，页面不上下跳
+    const lockH = root.offsetHeight;
+    if (lockH > 0) root.style.minHeight = lockH + 'px';
     parkNative();
     const s = S();
     const favs = s.schemes.filter(x => x.fav).sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
@@ -580,6 +583,7 @@ function render() {
     applyTheme(root);
     adoptNative(root);
     hideNative(root);
+    requestAnimationFrame(() => { root.style.minHeight = ''; });
     root.querySelector('[data-act="palette-toggle"]').onclick = () => {
         s.moduleOpen.palette = !s.moduleOpen.palette; save(); render();
     };
