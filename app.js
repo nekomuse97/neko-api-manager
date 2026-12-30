@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.25';
+export const ACM_VERSION = '2.0.0-neko.26';
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
 let hy4OutsideBound = false;
@@ -24,6 +24,11 @@ function bindOutsideClose() {
         if (!root || !root.isConnected) return;
         if (root.contains(ev.target)) return;
         if (ev.target.closest && ev.target.closest('.neko-module-title,.neko-head,#neko-model-panel,.neko-palette')) return;
+        // .26 原生视图下原生字段/连接按钮在 root 外但同抽屉内，点连接被误判点外关抽屉，看不到 Valid。原生模式同抽屉内点击不关。
+        if (nativeMode) {
+            const d = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
+            if (d && d.contains(ev.target)) return;
+        }
         try {
             const drawer = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
             if (drawer && drawer.getClientRects().length && getComputedStyle(drawer).display !== 'none') { // 抽屉关着时不点 toggle，防反手打开
