@@ -12,32 +12,84 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.30';
+export const ACM_VERSION = '2.0.0-neko.31';
+// 切片4（.31）：统一 scope 登记——凡活得比一次 render 久的观察器/全局监听/定时器
+// 全经它登记，unmount 一次 dispose 对称摘除，匿名监听改具名可摘。render 内子节点
+// 监听随 innerHTML 重建自然销毁，不进 scope（登记只会攒死引用、计数虚涨）。
+// 参考脚本仓 createScriptScope v2，API 仓自带极简版（无流式暂停需求，不抄那一半）。
+function createApiScope() {
+    const observers = new Set(), listeners = [], intervals = new Set(), timeouts = new Set(), cleanups = [];
+    let disposed = false, errorCount = 0;
+    const guard = fn => function (...args) {
+        if (disposed) return;
+        try { return fn.apply(this, args); } catch (err) {
+            errorCount += 1;
+            if (errorCount >= 10) { try { console.error('[neko-api] scope 错误达上限自动熔断卸载', err); } catch (e) {} scope.dispose(); }
+        }
+    };
+    const scope = {
+        isDisposed: () => disposed,
+        watch(target, options, cb) {
+            const ob = new MutationObserver(guard(cb));
+            ob.observe(target, options);
+            observers.add(ob);
+            return ob;
+        },
+        unwatch(ob) { if (ob) { try { ob.disconnect(); } catch (e) {} observers.delete(ob); } },
+        on(target, type, fn, opts) {
+            const wrapped = guard(fn);
+            target.addEventListener(type, wrapped, opts);
+            const rec = [target, type, wrapped, opts];
+            listeners.push(rec);
+            return () => { try { target.removeEventListener(type, wrapped, opts); } catch (e) {} const i = listeners.indexOf(rec); if (i >= 0) listeners.splice(i, 1); };
+        },
+        interval(fn, ms) { const id = setInterval(guard(fn), ms); intervals.add(id); return id; },
+        timeout(fn, ms) { const id = setTimeout(() => { timeouts.delete(id); guard(fn)(); }, ms); timeouts.add(id); return id; },
+        clearInterval(id) { intervals.delete(id); clearInterval(id); },
+        clearTimeout(id) { timeouts.delete(id); clearTimeout(id); },
+        add(fn) { cleanups.push(fn); return fn; },
+        counts() { return { observers: observers.size, listeners: listeners.length, intervals: intervals.size, timeouts: timeouts.size, errors: errorCount, disposed }; },
+        dispose() {
+            if (disposed) return; disposed = true;
+            observers.forEach(ob => { try { ob.disconnect(); } catch (e) {} }); observers.clear();
+            listeners.splice(0).forEach(([t, type, fn, opts]) => { try { t.removeEventListener(type, fn, opts); } catch (e) {} });
+            intervals.forEach(id => clearInterval(id)); intervals.clear();
+            timeouts.forEach(id => clearTimeout(id)); timeouts.clear();
+            cleanups.splice(0).reverse().forEach(fn => { try { fn(); } catch (e) {} });
+        },
+    };
+    return scope;
+}
+let scope = null; // mount 建、unmount dispose；render 期子节点监听不进 scope（见上）
+export function __acmScopeCounts() {
+    return scope ? scope.counts() : { observers: 0, listeners: 0, intervals: 0, timeouts: 0, errors: 0, disposed: true };
+}
+function onRootStopPropagation(e) { e.stopPropagation(); }
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
-let hy4OutsideBound = false;
-function bindOutsideClose() {
-    if (hy4OutsideBound) return;
-    hy4OutsideBound = true;
-    document.addEventListener('pointerdown', (ev) => {
-        const root = document.querySelector('#neko-api-root');
-        if (!root || !root.isConnected) return;
-        if (root.contains(ev.target)) return;
-        if (ev.target.closest && ev.target.closest('.neko-module-title,.neko-head,#neko-model-panel,.neko-palette')) return;
-        // .26 原生视图下原生字段/连接按钮在 root 外但同抽屉内，点连接被误判点外关抽屉，看不到 Valid。原生模式同抽屉内点击不关。
-        if (nativeMode) {
-            const d = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
-            if (d && d.contains(ev.target)) return;
+let outsideCloseOff = null;
+function onOutsidePointerDown(ev) {
+    const root = document.querySelector('#neko-api-root');
+    if (!root || !root.isConnected) return;
+    if (root.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest('.neko-module-title,.neko-head,#neko-model-panel,.neko-palette')) return;
+    // .26 原生视图下原生字段/连接按钮在 root 外但同抽屉内，点连接被误判点外关抽屉，看不到 Valid。原生模式同抽屉内点击不关。
+    if (nativeMode) {
+        const d = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
+        if (d && d.contains(ev.target)) return;
+    }
+    try {
+        const drawer = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
+        if (drawer && drawer.getClientRects().length && getComputedStyle(drawer).display !== 'none') { // 抽屉关着时不点 toggle，防反手打开
+            const tog = drawer.parentElement?.querySelector('.inline-drawer-toggle, .drawer-toggle');
+            if (tog) tog.click();
+            else drawer.classList.remove('openDrawer');
         }
-        try {
-            const drawer = root.closest('.drawer-content, .inline-drawer-content, #rm_api_block');
-            if (drawer && drawer.getClientRects().length && getComputedStyle(drawer).display !== 'none') { // 抽屉关着时不点 toggle，防反手打开
-                const tog = drawer.parentElement?.querySelector('.inline-drawer-toggle, .drawer-toggle');
-                if (tog) tog.click();
-                else drawer.classList.remove('openDrawer');
-            }
-        } catch (e) {}
-    }, true);
+    } catch (e) {}
+}
+function bindOutsideClose() {
+    if (outsideCloseOff || !scope) return;
+    outsideCloseOff = scope.on(document, 'pointerdown', onOutsidePointerDown, true);
 }
 
 const MODULE = 'neko-api-manager';
@@ -385,7 +437,8 @@ function watchNativeModelList() {
     const sel = document.querySelector('#model_custom_select');
     if (!sel || nativeModelObserver) return;
     let lastCount = [...sel.options].filter(o => o.value).length;
-    nativeModelObserver = new MutationObserver(() => {
+    if (!scope) return;
+    nativeModelObserver = scope.watch(sel, { childList: true }, () => {
         const n = [...sel.options].filter(o => o.value).length;
         if (suppressNativeModelWatch || n === lastCount) { lastCount = n; return; }
         lastCount = n;
@@ -395,7 +448,6 @@ function watchNativeModelList() {
         setTimeout(() => sel.classList.remove('neko-model-flash-ok'), 2400);
         toastr.success(`连接成功，拉到 ${n} 个模型`, 'neko API');
     });
-    nativeModelObserver.observe(sel, { childList: true });
 }
 
 // ---------- 模型分类面板 ----------
@@ -679,10 +731,10 @@ function render() {
         applyTheme(root); save();
     }));
     // 面板点击不关抽屉：render 换掉节点后冒泡到 document 会被酒馆判成点外头关抽屉，根节点截住
-    if (!root.dataset.nekoGuard) {
+    if (!root.dataset.nekoGuard && scope) {
         root.dataset.nekoGuard = '1';
-        root.addEventListener('click', e => e.stopPropagation());
-        root.addEventListener('mousedown', e => e.stopPropagation());
+        scope.on(root, 'click', onRootStopPropagation);
+        scope.on(root, 'mousedown', onRootStopPropagation);
     }
     root.querySelectorAll('[data-bigtabs]').forEach(b => b.onclick = () => {
         const [big, tab] = b.dataset.bigtabs.split(':'); s.moduleOpen['tab:' + big] = tab; save(); render();
@@ -715,7 +767,7 @@ function render() {
     root.querySelector('[data-act="connect"]')?.addEventListener('click', e => {
         const btn = e.currentTarget; btn.classList.add('neko-pressing'); btn.textContent = '连接中…';
         (document.querySelector('#api_button_openai') || document.querySelector('#api_button'))?.click();
-        let n = 0; const iv = setInterval(() => { syncConn(); if (++n > 20) { clearInterval(iv); btn.classList.remove('neko-pressing'); btn.textContent = '连接'; } }, 500);
+        let n = 0; const iv = scope ? scope.interval(() => { syncConn(); if (++n > 20) { scope.clearInterval(iv); btn.classList.remove('neko-pressing'); btn.textContent = '连接'; } }, 500) : null;
     });
     root.querySelector('[data-act="extra"]')?.addEventListener('click', () => document.querySelector('#customize_additional_parameters')?.click());
     root.querySelector('[data-act="autoconn"]')?.addEventListener('change', e => {
@@ -890,6 +942,8 @@ let mounted = false;
 export async function mount() {
     if (mounted) return;
     mounted = true;
+    if (scope) scope.dispose(); // 连更不叠代：旧 scope 先全摘再建新
+    scope = createApiScope();
     // settings 没加载完就迁移会迁到空数据并毒化标记：等 APP_READY 再迁
     await new Promise(r => {
         if (extension_settings.connectionManager || extension_settings[OLD_MODULE]) return r();
@@ -909,19 +963,19 @@ export async function mount() {
         render(); watchNativeModelList(); // render 内 hideNative 沿祖先链藏全部原生兄弟区
         bindOutsideClose(); // 面板挂载后兜底：点面板外直接关抽屉，弹窗拉伸点不到 × 也能关
         const drawer = root.closest('#rm_api_block');
-        if (drawer && !nativeObserver) {
-            nativeObserver = new MutationObserver(() => { if (!nativeMode) hideNative(document.querySelector('#neko-api-root')); });
-            nativeObserver.observe(drawer, { attributes: true, attributeFilter: ['style'], subtree: true });
+        if (drawer && !nativeObserver && scope) {
+            nativeObserver = scope.watch(drawer, { attributes: true, attributeFilter: ['style'], subtree: true },
+                () => { if (!nativeMode) hideNative(document.querySelector('#neko-api-root')); });
         }
         return true;
     };
-    if (!tryMount()) {
-        const obs = new MutationObserver(() => { if (tryMount()) obs.disconnect(); });
-        obs.observe(document.body, { childList: true, subtree: true });
-        setTimeout(() => obs.disconnect(), 30000);
+    if (!tryMount() && scope) {
+        // 等挂载点出现：观察器+30 秒超时都进 scope，unmount/挂上即摘，不常驻
+        const obs = scope.watch(document.body, { childList: true, subtree: true }, () => { if (tryMount()) scope.unwatch(obs); });
+        scope.timeout(() => scope.unwatch(obs), 30000);
     }
     // 模型下拉夺舍：点开换分类面板，点面板不回主页（stopPropagation 在面板内）
-    document.addEventListener('mousedown', modelMouseDown, true);
+    if (scope) scope.on(document, 'mousedown', modelMouseDown, true);
 }
 function modelMouseDown(e) {
     const sel = e.target.closest?.('#model_custom_select, select[id^="model_"]');
@@ -930,9 +984,11 @@ function modelMouseDown(e) {
 export function unmount() {
     mounted = false;
     parkNative(); // 原生字段寄存，防随 root 删除，新版 mount 再领回
-    nativeObserver?.disconnect(); nativeObserver = null;
-    nativeModelObserver?.disconnect(); nativeModelObserver = null;
-    document.removeEventListener('mousedown', modelMouseDown, true);
+    // scope 一次全摘：3 观察器、pointerdown/mousedown/root 守卫监听、连接 interval、等挂载超时
+    if (scope) { scope.dispose(); scope = null; }
+    nativeObserver = null;
+    nativeModelObserver = null;
+    outsideCloseOff = null;
     document.querySelector('#neko-api-root')?.remove();
     document.querySelector('#neko-model-panel')?.remove();
     showNative(null);
