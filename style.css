@@ -751,3 +751,12 @@
 /* .24 标题对比：neko-head 坐在酒馆深底上，品牌名给浅底深墨徽章，不黑底黑字 */
 #neko-api-root .brand>span:first-child{background:#fff8f9;color:#2b2326!important;border:1.5px solid #2b2326;border-radius:6px;padding:2px 8px;line-height:1.5}
 #neko-api-root .brand .badge{background:#fff8f9;color:#2b2326!important}
+
+/* .27 拉模型反馈：下拉闪绿/红 + 旁小字 */
+@keyframes nekoModelFlashOk{0%,60%{box-shadow:0 0 0 3px #2e9e4f;background:#e2f7e6}100%{box-shadow:none}}
+@keyframes nekoModelFlashErr{0%,60%{box-shadow:0 0 0 3px #d64545;background:#fde6e6}100%{box-shadow:none}}
+.neko-model-flash-ok{animation:nekoModelFlashOk 2.4s ease}
+.neko-model-flash-err{animation:nekoModelFlashErr 2.4s ease}
+#neko-api-root .neko-model-feedback{font-size:11px;line-height:1.5;margin-top:2px;word-break:break-word}
+#neko-api-root .neko-model-feedback.ok{color:#2e9e4f;font-weight:700}
+#neko-api-root .neko-model-feedback.err{color:#d64545;font-weight:700}

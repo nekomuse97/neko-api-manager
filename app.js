@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.26';
+export const ACM_VERSION = '2.0.0-neko.27';
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
 let hy4OutsideBound = false;
@@ -270,7 +270,7 @@ async function applyScheme(scheme) {
         if (!scheme.models?.length) {
             detectScheme(scheme).then(h => {
                 if (h.models?.length && S().activeSchemeId === scheme.id) {
-                    scheme.health = h; save(); syncNativeModelList(scheme); render();
+                    scheme.health = h; save(); syncNativeModelList(scheme); render(); flashModelFeedback(scheme, h);
                 }
             }).catch(() => { /* 检测失败保持存量名标注，不判死 */ });
         }
@@ -298,17 +298,20 @@ async function detectScheme(scheme) {
             scheme.models = models;
             return { status: 'alive', label: `活 · ${models.length} 个模型`, models };
         }
-        if (resp.status === 401 || resp.status === 403) return { status: 'dead', label: `key 失效 HTTP ${resp.status}` };
-        if (resp.status === 429) return { status: 'limited', label: '限流 HTTP 429' };
-        return { status: 'unknown', label: `未知 HTTP ${resp.status}` };
+        const body = (await resp.text().catch(() => '')).slice(0, 300);
+        if (resp.status === 401 || resp.status === 403) return { status: 'dead', label: `key 失效 HTTP ${resp.status}`, error: body };
+        if (resp.status === 429) return { status: 'limited', label: '限流 HTTP 429', error: body };
+        return { status: 'unknown', label: `未知 HTTP ${resp.status}`, error: body };
     } catch (e) {
-        return { status: 'unknown', label: '超时/网络未知（不判死）' };
+        return { status: 'unknown', label: '超时/网络未知（不判死）', error: e.message || String(e) };
     }
 }
 
 // 把方案模型列表同步进原生「可用模型」下拉（.model_custom_select）。
 // 方案模型名不在列表里时单独加一项并标注存量名，不冒充列表里有。
+let suppressNativeModelWatch = false;
 function syncNativeModelList(scheme) {
+    suppressNativeModelWatch = true; setTimeout(() => { suppressNativeModelWatch = false; }, 0);
     const models = Array.isArray(scheme.models) ? scheme.models.filter(Boolean) : [];
     const current = scheme.model || '';
     document.querySelectorAll('.model_custom_select, #model_custom_select').forEach(sel => {
@@ -330,6 +333,32 @@ function syncNativeModelList(scheme) {
         sel.value = current;
     });
 }
+// .27 拉模型反馈：下拉框闪一下 + 旁小字报拉到几个/失败原文，sir 不用猜成功没
+function flashModelFeedback(scheme, health) {
+    const ok = health?.status === 'alive';
+    const n = health?.models?.length ?? scheme.models?.length ?? 0;
+    const msg = ok ? `拉到 ${n} 个模型` : `拉模型失败：${health?.label || '未知'}${health?.error ? ' · ' + health.error : ''}`;
+    if (ok) toastr.success(`「${scheme.name}」${msg}`, 'neko API');
+    else toastr.error(`「${scheme.name}」${msg}`, 'neko API', { timeOut: 10000 });
+    requestAnimationFrame(() => {
+        const sel = document.querySelector(`#neko-api-root select[data-model-pick="${scheme.id}"]`);
+        const targets = [sel, ...(S().activeSchemeId === scheme.id ? document.querySelectorAll('.model_custom_select, #model_custom_select') : [])].filter(Boolean);
+        for (const el of targets) {
+            el.classList.remove('neko-model-flash-ok', 'neko-model-flash-err');
+            void el.offsetWidth;
+            el.classList.add(ok ? 'neko-model-flash-ok' : 'neko-model-flash-err');
+            setTimeout(() => el.classList.remove('neko-model-flash-ok', 'neko-model-flash-err'), 2400);
+        }
+        const pick = sel?.closest('.neko-model-pick');
+        if (pick) {
+            pick.querySelector('.neko-model-feedback')?.remove();
+            const hint = document.createElement('div');
+            hint.className = 'neko-model-feedback ' + (ok ? 'ok' : 'err');
+            hint.textContent = (ok ? '✓ ' : '✗ ') + msg;
+            pick.appendChild(hint);
+        }
+    });
+}
 function syncNativeModelValue(model) {
     if (!model) return;
     document.querySelectorAll('.model_custom_select, #model_custom_select').forEach(sel => {
@@ -348,6 +377,26 @@ const URL_TEMPLATES = [
     ['OpenCode Go', 'https://opencode.ai/zen/go/v1'], ['OpenCode Zen', 'https://opencode.ai/zen/v1'],
     ['火山方舟Coding', 'https://ark.cn-beijing.volces.com/api/coding/v3'],
 ];
+
+
+// .27 原生「连接」拉到模型时原生下拉也闪 + 报个数；咱自己灌列表时抑制不重复报
+let nativeModelObserver = null;
+function watchNativeModelList() {
+    const sel = document.querySelector('#model_custom_select');
+    if (!sel || nativeModelObserver) return;
+    let lastCount = [...sel.options].filter(o => o.value).length;
+    nativeModelObserver = new MutationObserver(() => {
+        const n = [...sel.options].filter(o => o.value).length;
+        if (suppressNativeModelWatch || n === lastCount) { lastCount = n; return; }
+        lastCount = n;
+        if (!n) return;
+        sel.classList.remove('neko-model-flash-ok'); void sel.offsetWidth;
+        sel.classList.add('neko-model-flash-ok');
+        setTimeout(() => sel.classList.remove('neko-model-flash-ok'), 2400);
+        toastr.success(`连接成功，拉到 ${n} 个模型`, 'neko API');
+    });
+    nativeModelObserver.observe(sel, { childList: true });
+}
 
 // ---------- 模型分类面板 ----------
 function parseModel(m) {
@@ -802,7 +851,7 @@ function render() {
                 b.textContent = '检测中…';
                 sc.health = await detectScheme(sc); save();
                 if (S().activeSchemeId === sc.id) syncNativeModelList(sc);
-                render();
+                render(); flashModelFeedback(sc, sc.health);
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★' : '☆'; } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
                 card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input class="input" data-fk ${keyInputAttrs()} placeholder="填新密钥"><button class="btn primary" data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
@@ -857,7 +906,7 @@ export async function mount() {
         root.id = 'neko-api-root';
         row.after(root);
         row.dataset.nekoHidden = '1'; row.dataset.nekoPrevDisplay = row.style.display || ''; row.style.display = 'none';
-        render(); // render 内 hideNative 沿祖先链藏全部原生兄弟区
+        render(); watchNativeModelList(); // render 内 hideNative 沿祖先链藏全部原生兄弟区
         bindOutsideClose(); // 面板挂载后兜底：点面板外直接关抽屉，弹窗拉伸点不到 × 也能关
         const drawer = root.closest('#rm_api_block');
         if (drawer && !nativeObserver) {
@@ -882,6 +931,7 @@ export function unmount() {
     mounted = false;
     parkNative(); // 原生字段寄存，防随 root 删除，新版 mount 再领回
     nativeObserver?.disconnect(); nativeObserver = null;
+    nativeModelObserver?.disconnect(); nativeModelObserver = null;
     document.removeEventListener('mousedown', modelMouseDown, true);
     document.querySelector('#neko-api-root')?.remove();
     document.querySelector('#neko-model-panel')?.remove();
