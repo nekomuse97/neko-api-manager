@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.24';
+export const ACM_VERSION = '2.0.0-neko.25';
 // Ver1229_6 手机兜底：弹窗拉伸到点不到 × 时，点面板外直接关抽屉（隐性功能，不刷新网页）。
 // 只在 API 面板挂载后一次性注册；内部点击不拦，避免影响按钮/输入框/颜色选择器。
 let hy4OutsideBound = false;
@@ -502,6 +502,7 @@ function parkNative() {
     if (!holder) { holder = document.createElement('div'); holder.id = 'neko-native-holder'; holder.style.display = 'none'; document.body.appendChild(holder); }
     document.querySelectorAll('#neko-api-root [data-native-adopted]').forEach(el => holder.appendChild(el));
 }
+const nativeOrigPlace = new Map(); // .25 原生字段原位：切原生视图时送回去，不然字段被搬进隐藏模块，原生页只剩标签空框
 function adoptNative(root) {
     for (const [slot, sels] of Object.entries(NATIVE_ADOPT)) {
         const box = root.querySelector(`[data-native-slot="${slot}"]`);
@@ -510,6 +511,7 @@ function adoptNative(root) {
         for (const sel of sels) {
             const el = document.querySelector(sel);
             if (el && !box.contains(el)) {
+                if (!nativeOrigPlace.has(el) && el.parentElement && !el.closest('#neko-api-root, #neko-native-holder')) nativeOrigPlace.set(el, { parent: el.parentElement, next: el.nextSibling });
                 el.dataset.nativeAdopted = '1'; el.style.display = '';
                 if (sel === '#api_key_custom') { el.setAttribute('autocomplete', 'new-password'); el.setAttribute('autocapitalize', 'off'); el.setAttribute('spellcheck', 'false'); if (!el.name || /key|password/i.test(el.name)) el.name = 'neko-k-' + Math.random().toString(36).slice(2, 10); }
                 if (labels[sel]) { const lab = document.createElement('div'); lab.className = 'neko-native-label'; lab.textContent = labels[sel]; box.appendChild(lab); }
@@ -541,6 +543,26 @@ function hideNative(root) {
         node = node.parentElement;
     }
 }
+function restoreNativeFields() {
+    document.querySelectorAll('[data-native-adopted]').forEach(el => {
+        const orig = nativeOrigPlace.get(el);
+        if (orig?.parent?.isConnected) orig.parent.insertBefore(el, orig.next?.isConnected ? orig.next : null);
+        delete el.dataset.nativeAdopted; el.style.display = '';
+    });
+}
+// .25 切原生前回填当前方案：地址/模型/可用模型真值，密钥只掩码占位不回填明文（密钥在 secret 库，填进输入框会触发重复保存）
+function refillNativeFields() {
+    const sc = S().schemes.find(x => x.id === S().activeSchemeId);
+    const url = sc?.url || oai_settings.custom_url || '';
+    const model = sc?.model || oai_settings.custom_model || '';
+    const urlEl = document.querySelector('#custom_api_url_text');
+    if (urlEl && url && urlEl.value !== url) urlEl.value = url;
+    const modelEl = document.querySelector('#custom_model_id');
+    if (modelEl && model && modelEl.value !== model) modelEl.value = model;
+    const keyEl = document.querySelector('#api_key_custom');
+    if (keyEl && !keyEl.value) keyEl.placeholder = (sc?.key || sc?.secretId) ? '••••••（已存密钥，连接状态看 Valid）' : '未填密钥';
+    if (sc) syncNativeModelList(sc); else if (model) syncNativeModelValue(model);
+}
 function showNative(root) {
     document.querySelectorAll('[data-neko-hidden]').forEach(el => { el.style.display = el.dataset.nekoPrevDisplay || ''; });
 }
@@ -565,7 +587,7 @@ function render() {
             <label><input type="checkbox" id="neko-f-disposable"> 一次性密钥（次日12:00到期提醒）</label>
             <div class="btn-row"><button class="btn primary" data-act="create">保存为方案</button></div></div>`);
     root.innerHTML = `
-    <div class="neko-head topbar"><div class="brand"><span>neko API</span><span class="badge">v${ACM_VERSION}</span><span class="badge">${s.schemes.length} 个方案</span></div><div class="btn-row"><button class="btn" data-act="native-toggle">原生</button><button class="btn" data-act="palette-toggle" title="调色盘：改标签/面板颜色" aria-label="调色盘">◐</button><button class="btn neko-new" data-act="newver" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button class="btn" data-act="hotupdate" title="只拉仓库，不刷新网页">更新</button></div></div>
+    <div class="neko-head topbar"><div class="brand"><span>neko API</span><span class="badge">v${ACM_VERSION}</span><span class="badge">${s.schemes.length} 个方案</span></div><div class="btn-row"><button class="btn" data-act="native-toggle">${nativeMode ? '咱的' : '原生'}</button><button class="btn" data-act="palette-toggle" title="调色盘：改标签/面板颜色" aria-label="调色盘">◐</button><button class="btn neko-new" data-act="newver" style="display:${globalThis.__ACM_NEWVER__ ? '' : 'none'}">NEW!${globalThis.__ACM_NEWVER__ ? ' ' + esc(globalThis.__ACM_NEWVER__) : ''}</button><button class="btn" data-act="hotupdate" title="只拉仓库，不刷新网页">更新</button></div></div>
     ${paletteHtml()}
     ${bigModule('api', 'API', [
         { id: 'fav', label: `收藏 (${favs.length})`, inner: folderTabs(favs.length ? favs : s.schemes) },
@@ -581,8 +603,9 @@ function render() {
     ])}
     `;
     applyTheme(root);
-    adoptNative(root);
+    if (!nativeMode) adoptNative(root); // .25 原生视图下 render 不许把字段又领养走
     hideNative(root);
+    if (nativeMode) root.querySelectorAll('.neko-big').forEach(el => el.style.display = 'none');
     requestAnimationFrame(() => { root.style.minHeight = ''; });
     root.querySelector('[data-act="palette-toggle"]').onclick = () => {
         s.moduleOpen.palette = !s.moduleOpen.palette; save(); render();
@@ -622,7 +645,8 @@ function render() {
     });
     root.querySelector('[data-act="native-toggle"]').onclick = e => {
         nativeMode = !nativeMode;
-        if (nativeMode) showNative(root); else hideNative(root);
+        if (nativeMode) { restoreNativeFields(); refillNativeFields(); showNative(root); }
+        else { render(); return; } // 回咱的：render 重新领养原生字段进模块
         root.querySelectorAll('.neko-big').forEach(el => el.style.display = nativeMode ? 'none' : '');
         e.target.textContent = nativeMode ? '咱的' : '原生';
     };
