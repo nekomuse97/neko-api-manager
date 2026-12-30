@@ -789,3 +789,14 @@
   #neko-api-root .neko-palette input[type="color"]{width:36px}
   #neko-api-root .brand{font-size:14px}
 }
+
+/* .29 修 .27 闪烁看不见：全局 box-shadow:none!important 与下拉 background:#fff!important
+   压过动画层（!important > animation），keyframe 里的底色/光圈全被吃掉。
+   闪烁类改更高特异性 !important 静态底色+边框+光圈保底可见，动画只脉冲描边；
+   覆盖咱面板下拉与原生可用模型下拉两处。 */
+#neko-api-root select,#model_custom_select,.model_custom_select{transition:background-color .3s ease,border-color .3s ease,box-shadow .3s ease}
+#neko-api-root select.neko-model-flash-ok,#neko-model-panel select.neko-model-flash-ok,select#model_custom_select.neko-model-flash-ok,.model_custom_select.neko-model-flash-ok{background:#d9f5df!important;border-color:#1e7a38!important;box-shadow:0 0 0 3px #2e9e4f!important;outline:2px solid #2e9e4f;outline-offset:1px;animation:nekoModelFlashOk 2.4s ease}
+#neko-api-root select.neko-model-flash-err,#neko-model-panel select.neko-model-flash-err,select#model_custom_select.neko-model-flash-err,.model_custom_select.neko-model-flash-err{background:#fde0e0!important;border-color:#b92f2f!important;box-shadow:0 0 0 3px #d64545!important;outline:2px solid #d64545;outline-offset:1px;animation:nekoModelFlashErr 2.4s ease}
+@keyframes nekoModelFlashOk{0%,60%{outline-width:3px}100%{outline-width:0}}
+@keyframes nekoModelFlashErr{0%,60%{outline-width:3px}100%{outline-width:0}}
+@media (prefers-reduced-motion:reduce){#neko-api-root select.neko-model-flash-ok,#neko-api-root select.neko-model-flash-err,select#model_custom_select.neko-model-flash-ok,select#model_custom_select.neko-model-flash-err{animation:none;transition:none}}
