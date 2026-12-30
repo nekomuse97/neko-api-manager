@@ -760,3 +760,32 @@
 #neko-api-root .neko-model-feedback{font-size:11px;line-height:1.5;margin-top:2px;word-break:break-word}
 #neko-api-root .neko-model-feedback.ok{color:#2e9e4f;font-weight:700}
 #neko-api-root .neko-model-feedback.err{color:#d64545;font-weight:700}
+
+/* .28 视觉控件审计小修（配色/逻辑不动）：点按区统一 32 起、按下反馈补齐标签/折叠头/行、
+   焦点环、复选框放大且长标签可换行、窄屏 390 收内边距不溢出、muted/状态字同色系加深过对比 */
+#neko-api-root button.btn,#neko-model-panel button{min-width:32px}
+#neko-model-panel button.neko-x,#neko-model-panel button.neko-star{min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center;padding:4px 8px;flex:0 0 auto}
+#neko-api-root button.tab:active,#neko-api-root button.card-header:active,#neko-api-root .list-item:active,#neko-model-panel .neko-model-row:active{transform:scale(.99);filter:brightness(.97)}
+#neko-api-root button,#neko-model-panel button,#neko-api-root .list-item,#neko-model-panel .neko-model-row{transition:transform .08s ease,filter .08s ease;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){#neko-api-root button,#neko-model-panel button,#neko-api-root .list-item,#neko-model-panel .neko-model-row{transition:none}}
+#neko-api-root button:focus-visible,#neko-model-panel button:focus-visible,#neko-api-root select:focus-visible,#neko-api-root input:focus-visible,#neko-model-panel select:focus-visible,#neko-model-panel input:focus-visible{outline:2px solid #2b2326;outline-offset:2px}
+#neko-api-root button:disabled,#neko-model-panel button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+#neko-api-root label{min-height:32px;white-space:normal;cursor:pointer}
+#neko-api-root input[type="checkbox"]{width:18px;height:18px;flex:0 0 auto;accent-color:#2b2326;cursor:pointer;margin:0}
+#neko-api-root .neko-swatch{min-height:32px}
+#neko-api-root{--muted:#594a50}
+#neko-api-root .neko-health .neko-dot,#neko-api-root .neko-valid .neko-dot,#neko-api-root .neko-valid.ok,#neko-api-root .neko-model-feedback.ok{color:#1e7a38}
+#neko-api-root .neko-health.dead .neko-dot,#neko-api-root .neko-model-feedback.err{color:#b92f2f}
+@media (max-width:480px){
+  #neko-api-root .folder-body{padding:10px!important;gap:10px}
+  #neko-api-root .card-content{padding:10px}
+  #neko-api-root button.btn,#neko-model-panel button{padding:4px 10px}
+  #neko-api-root button.tab{padding:8px 10px}
+  #neko-api-root button.tab.active{padding-bottom:12px}
+  #neko-api-root .kv-row{gap:8px}
+  #neko-api-root .btn-row{gap:6px}
+  #neko-model-panel .neko-model-row{gap:6px;padding:8px}
+  #neko-model-panel .neko-model-row>.neko-think{max-width:44%}
+  #neko-api-root .neko-palette input[type="color"]{width:36px}
+  #neko-api-root .brand{font-size:14px}
+}
