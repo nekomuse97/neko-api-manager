@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.34';
+export const ACM_VERSION = '2.0.0-neko.35';
 // Duck Top5 toast 统一：成功✓/信息i/警告!/错误✕ 前缀不只靠颜色，默认可关自动消失；不改宿主 toastr 全局样式。
 const acmToast = (() => {
     const mark = { success: '✓ ', info: 'i ', warning: '! ', error: '✕ ' };
@@ -208,6 +208,10 @@ const save = () => { // 连点合并：停手1.2秒只调一次宿主全量保�
     if (__saveTimer) return;
     __saveTimer = setTimeout(() => { __saveTimer = null; saveSettingsDebounced(); }, 1200);
 };
+const flushSave = () => { // unmount 前清定时器立即落盘，防节流窗口内丢写入
+    if (!__saveTimer) return;
+    clearTimeout(__saveTimer); __saveTimer = null; saveSettingsDebounced();
+};
 
 // 迁移：旧插件 configs + 原生 connectionManager.profiles，只读不删。
 // 同名+同 url 合并，profile 的 preset 绑定优先（sir 在一级页面绑的）。
@@ -316,8 +320,9 @@ let applying = false;
 async function applyScheme(scheme) {
     if (applying) return;
     applying = true;
-    const prev = { url: oai_settings.custom_url, model: oai_settings.custom_model };
+    const prev = { url: oai_settings.custom_url, model: oai_settings.custom_model, source: oai_settings.chat_completion_source };
     try {
+        if (!scheme.key && !scheme.secretId) throw new Error('方案没存密钥，已拦截：先填密钥再应用');
         $('#chat_completion_source').val('custom').trigger('change');
         oai_settings.chat_completion_source = 'custom';
         if (scheme.url) { setField('#custom_api_url_text', scheme.url); oai_settings.custom_url = scheme.url; }
@@ -344,6 +349,7 @@ async function applyScheme(scheme) {
         acmToast.success(`已切换到「${scheme.name}」`, 'neko API');
         render();
     } catch (e) {
+        if (prev.source) { $('#chat_completion_source').val(prev.source).trigger('change'); oai_settings.chat_completion_source = prev.source; }
         setField('#custom_api_url_text', prev.url || ''); oai_settings.custom_url = prev.url;
         setField('#custom_model_id', prev.model || ''); oai_settings.custom_model = prev.model;
         acmToast.error(e.message || String(e), 'neko API', { timeOut: 10000 });
@@ -1001,6 +1007,7 @@ function modelMouseDown(e) {
     if (sel && openModelPanel(sel)) e.preventDefault();
 }
 export function unmount() {
+    flushSave();
     mounted = false;
     parkNative(); // 原生字段寄存，防随 root 删除，新版 mount 再领回
     // scope 一次全摘：3 观察器、pointerdown/mousedown/root 守卫监听、连接 interval、等挂载超时
