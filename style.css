@@ -800,3 +800,24 @@
 @keyframes nekoModelFlashOk{0%,60%{outline-width:3px}100%{outline-width:0}}
 @keyframes nekoModelFlashErr{0%,60%{outline-width:3px}100%{outline-width:0}}
 @media (prefers-reduced-motion:reduce){#neko-api-root select.neko-model-flash-ok,#neko-api-root select.neko-model-flash-err,select#model_custom_select.neko-model-flash-ok,select#model_custom_select.neko-model-flash-err{animation:none;transition:none}}
+
+/* .33 Duck Top5：触控44/开关统一滑动/按钮三级/状态非颜色/对比。
+   作用域只在 #neko-api-root 与 #neko-model-panel，不碰宿主全局；--hy-* 迁移本轮不动（等确认）。 */
+#neko-api-root button.btn,#neko-model-panel button,#neko-api-root button.tab,#neko-api-root button.card-header{min-height:44px}
+#neko-model-panel button.neko-x,#neko-model-panel button.neko-star{min-width:44px;min-height:44px}
+#neko-api-root .input,#neko-api-root input[type="text"],#neko-api-root input[type="password"],#neko-api-root select,#neko-model-panel select,#neko-model-panel .neko-search{min-height:44px}
+#neko-api-root label{min-height:44px}
+#neko-api-root input[type="checkbox"]{appearance:none;-webkit-appearance:none;width:44px;height:24px;border:2px solid #2b2326;border-radius:999px;background:#fff;position:relative;cursor:pointer;flex:0 0 auto}
+#neko-api-root input[type="checkbox"]::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#594a50;transition:left .15s ease}
+#neko-api-root input[type="checkbox"]:checked{background:var(--accent,#ffc2c2)}
+#neko-api-root input[type="checkbox"]:checked::after{left:22px;background:#2b2326}
+#neko-api-root input[type="checkbox"]:focus-visible{outline:2px solid #2b2326;outline-offset:2px}
+#neko-api-root button.btn.danger{color:#b92f2f;border-color:#b92f2f;font-weight:700}
+#neko-api-root button.btn.primary{font-weight:800}
+#neko-api-root button.tab.active{font-weight:800;text-decoration:underline;text-underline-offset:3px}
+#neko-api-root button[aria-pressed="true"]{outline:3px solid #2b2326;outline-offset:-3px}
+#neko-api-root .hint,#neko-api-root .neko-empty,#neko-api-root .neko-health,#neko-api-root .neko-native-label,#neko-api-root .neko-model-feedback,#neko-model-panel .neko-panel-foot{font-size:12px;color:#594a50}
+#neko-api-root .badge{font-size:12px}
+#neko-api-root .neko-model-feedback.ok{color:#1e7a38}
+#neko-api-root .neko-model-feedback.err{color:#b92f2f}
+@media (prefers-reduced-motion:reduce){#neko-api-root input[type="checkbox"]::after{transition:none}}

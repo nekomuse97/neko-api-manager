@@ -12,7 +12,18 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.32';
+export const ACM_VERSION = '2.0.0-neko.33';
+// Duck Top5 toast 统一：成功✓/信息i/警告!/错误✕ 前缀不只靠颜色，默认可关自动消失；不改宿主 toastr 全局样式。
+const acmToast = (() => {
+    const mark = { success: '✓ ', info: 'i ', warning: '! ', error: '✕ ' };
+    const mk = type => (msg, title, opts) => {
+        const s = String(msg ?? '');
+        const pre = /^[✓✔✅i!！✕❌]/.test(s.trim()) ? '' : (mark[type] || '');
+        const o = Object.assign({ closeButton: true, timeOut: type === 'error' ? 10000 : 5000, extendedTimeOut: 3000 }, opts || {});
+        try { return globalThis.toastr[type](pre + s, title, o); } catch (e) { try { return toastr[type](pre + s, title, o); } catch (_) {} }
+    };
+    return { success: mk('success'), info: mk('info'), warning: mk('warning'), error: mk('error') };
+})();
 // 切片4（.31）：统一 scope 登记——凡活得比一次 render 久的观察器/全局监听/定时器
 // 全经它登记，unmount 一次 dispose 对称摘除，匿名监听改具名可摘。render 内子节点
 // 监听随 innerHTML 重建自然销毁，不进 scope（登记只会攒死引用、计数虚涨）。
@@ -326,12 +337,12 @@ async function applyScheme(scheme) {
                 }
             }).catch(() => { /* 检测失败保持存量名标注，不判死 */ });
         }
-        toastr.success(`已切换到「${scheme.name}」`, 'neko API');
+        acmToast.success(`已切换到「${scheme.name}」`, 'neko API');
         render();
     } catch (e) {
         setField('#custom_api_url_text', prev.url || ''); oai_settings.custom_url = prev.url;
         setField('#custom_model_id', prev.model || ''); oai_settings.custom_model = prev.model;
-        toastr.error(e.message || String(e), 'neko API', { timeOut: 10000 });
+        acmToast.error(e.message || String(e), 'neko API', { timeOut: 10000 });
     } finally { applying = false; }
 }
 
@@ -390,8 +401,8 @@ function flashModelFeedback(scheme, health) {
     const ok = health?.status === 'alive';
     const n = health?.models?.length ?? scheme.models?.length ?? 0;
     const msg = ok ? `拉到 ${n} 个模型` : `拉模型失败：${health?.label || '未知'}${health?.error ? ' · ' + health.error : ''}`;
-    if (ok) toastr.success(`「${scheme.name}」${msg}`, 'neko API');
-    else toastr.error(`「${scheme.name}」${msg}`, 'neko API', { timeOut: 10000 });
+    if (ok) acmToast.success(`「${scheme.name}」${msg}`, 'neko API');
+    else acmToast.error(`「${scheme.name}」${msg}`, 'neko API', { timeOut: 10000 });
     requestAnimationFrame(() => {
         const sel = document.querySelector(`#neko-api-root select[data-model-pick="${scheme.id}"]`);
         const targets = [sel, ...(S().activeSchemeId === scheme.id ? document.querySelectorAll('.model_custom_select, #model_custom_select') : [])].filter(Boolean);
@@ -446,7 +457,7 @@ function watchNativeModelList() {
         sel.classList.remove('neko-model-flash-ok'); void sel.offsetWidth;
         sel.classList.add('neko-model-flash-ok');
         setTimeout(() => sel.classList.remove('neko-model-flash-ok'), 2400);
-        toastr.success(`连接成功，拉到 ${n} 个模型`, 'neko API');
+        acmToast.success(`连接成功，拉到 ${n} 个模型`, 'neko API');
     });
 }
 
@@ -565,13 +576,13 @@ function schemeCard(sc) {
     const h = sc.health ? `<div class="neko-health ${sc.health.status}"><span class="neko-dot">●</span> ${esc(sc.health.label)}</div>` : '';
     // .22 渠道卡 = 原型 card 折叠；data-act/data-model-pick/data-id 全保留，旧 key/url 不动
     return `<div class="card neko-card${active ? ' active' : ''}${collapsed ? ' collapsed' : ''}" data-id="${sc.id}">
-      <button class="card-header" type="button" data-fold="card:${sc.id}"><span class="card-title">${esc(sc.name)}${active ? ' <span class="badge neko-now">当前在用</span>' : ''}${sc.fav ? ' <span class="badge">★</span>' : ''}</span><span class="arrow">▼</span></button>
+      <button class="card-header" type="button" data-fold="card:${sc.id}"><span class="card-title">${esc(sc.name)}${active ? ' <span class="badge neko-now">● 当前在用</span>' : ' <span class="badge">○ 未启用</span>'}${sc.fav ? ' <span class="badge">★</span>' : ''}</span><span class="arrow">▼</span></button>
       <div class="card-content">
         <div class="kv-row"><span class="kv-label">地址</span><span class="kv-val">${esc(sc.url || '没填')}</span></div>
         <div class="kv-row"><span class="kv-label">密钥</span><span class="kv-val">${sc.key ? '•••' + esc(sc.key.slice(-4)) : '无'}</span></div>
         ${h}
         <div class="neko-model-pick"><select class="input" data-model-pick="${sc.id}"><option>${esc(sc.model || '选模型')}</option></select></div>
-        <div class="btn-row"><button class="btn primary" data-act="apply">应用</button><button class="btn" data-act="detect">检测</button><button class="btn" data-act="edit">编辑</button><button class="btn" data-act="fav" title="收藏">${sc.fav ? '★' : '☆'}</button><button class="btn" data-act="fillkey">填新密钥</button><button class="btn" data-act="del">删除</button></div>
+        <div class="btn-row"><button class="btn primary" data-act="apply">应用</button><button class="btn" data-act="detect">检测</button><button class="btn" data-act="edit">编辑</button><button class="btn" data-act="fav" title="收藏" aria-pressed="${!!sc.fav}" aria-label="${sc.fav ? '已收藏，点取消' : '未收藏，点收藏'}">${sc.fav ? '★ 已收藏' : '☆ 收藏'}</button><button class="btn" data-act="fillkey">填新密钥</button><button class="btn danger" data-act="del">删除</button></div>
       </div>
     </div>`;
 }
@@ -582,7 +593,7 @@ function folderTabs(schemes) {
     // .22 内层文件夹：标签连体水滴凹角，选中与面板同色，首标签左缘齐平
     return `<div class="shell neko-folder ${candyClass(selIdx)}" style="${candyVars(selIdx)}">
       <div class="tabs hy4-tabs">${schemes.map((sc, i) =>
-        `<button class="tab hy4-tab${sc.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-tab="${sc.id}">${esc(sc.name)}</button>`).join('')}</div>
+        `<button class="tab hy4-tab${sc.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-tab="${sc.id}" aria-pressed="${sc.id === sel.id}">${sc.id === sel.id ? '✓ ' : ''}${esc(sc.name)}</button>`).join('')}</div>
       <div class="folder-body hy4-panel"><section class="page active">${schemeCard(sel)}</section></div>
     </div>`;
 }
@@ -593,7 +604,7 @@ function bigModule(id, title, tabs) {
     // .22 顶层大模块 = 原型 shell：tabs + folder-body + page 真分页，只渲染选中页
     return `<section class="shell neko-big" data-big="${id}" style="${candyVars(selIdx)}">
       <div class="tabs hy4-tabs">${tabs.map((t, i) =>
-        `<button class="tab hy4-tab${t.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-bigtabs="${id}:${t.id}">${esc(t.label)}</button>`).join('')}</div>
+        `<button class="tab hy4-tab${t.id === sel.id ? ' on active' : ''}" data-theme="${candyOf(i).name}" data-bigtabs="${id}:${t.id}" aria-pressed="${t.id === sel.id}">${t.id === sel.id ? '✓ ' : ''}${esc(t.label)}</button>`).join('')}</div>
       <div class="folder-body hy4-panel">
         <div class="topbar"><div class="brand"><span>${esc(title)}</span><span class="badge">${esc(sel.label)}</span></div></div>
         <section class="page active">${sel.inner}</section>
@@ -703,7 +714,7 @@ function render() {
         { id: 'pending', label: '？待定', inner: cardHtml('分组快照', `<div class="btn-row"><button class="btn" data-act="snap-save">存分组快照</button></div><div class="list">` + (s.snapshots || []).map((sn, i) => `<div class="list-item neko-model-row"><span class="list-name">${new Date(sn.at).toLocaleString()} · ${sn.assignments.length} 条</span><button class="btn" data-snap="${i}">恢复</button></div>`).join('') + '</div>') },
     ])}
     ${bigModule('other', '其他', [
-        { id: 'conn', label: '连接', inner: cardHtml('连接', '<div class="neko-conn"><div class="btn-row"><button class="btn primary" data-act="connect">连接</button><button class="btn" data-act="extra">附加参数</button></div><span class="neko-valid" data-conn-status>● 未连接</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>') },
+        { id: 'conn', label: '连接', inner: cardHtml('连接', '<div class="neko-conn"><div class="btn-row"><button class="btn primary" data-act="connect">连接</button><button class="btn" data-act="extra">附加参数</button></div><span class="neko-valid" data-conn-status>○ 未连接</span><label><input type="checkbox" data-act="autoconn" checked> 自动连接到上次的服务器</label></div>') },
         { id: 'post', label: '提示词后处理', inner: cardHtml('提示词后处理', '<div data-native-slot="post"></div>') },
         { id: 'chat', label: '底部 API 聊天补全', inner: cardHtml('底部 API 聊天补全', '<div data-native-slot="chat"></div>') },
     ])}
@@ -760,7 +771,7 @@ function render() {
         const st = root.querySelector('[data-conn-status]'); if (!st) return;
         const txt = document.querySelector('.online_status_text')?.textContent || '';
         const ok = /valid|connected/i.test(txt);
-        st.textContent = ok ? '● Valid' : ('● ' + (txt || '未连接'));
+        st.textContent = ok ? '● 已连接 Valid' : ('○ 未连接' + (txt ? ' · ' + txt : ''));
         st.classList.toggle('ok', ok);
     };
     syncConn();
@@ -829,9 +840,9 @@ function render() {
             globalThis.__ACM_LOADED_VERSION__ = mod.ACM_VERSION || best.version;
             globalThis.__ACM_NEWVER__ = ''; globalThis.__ACM_NEWCHECKED__ = false;
             try { localStorage.setItem('acm-hot-cache-v1', JSON.stringify({ version: best.version, app: best.app, css: best.css, time: Date.now() })); } catch (err) {}
-            toastr.success('热更新完成 v' + ACM_VERSION + ' → v' + best.version + '，免刷新已生效', 'neko API');
+            acmToast.success('热更新完成 v' + ACM_VERSION + ' → v' + best.version + '，免刷新已生效', 'neko API');
         } catch (err) {
-            toastr.error('更新失败（' + (shellErr ? shellErr.message + '；自救：' : '') + err.message + '），旧版 v' + ACM_VERSION + ' 继续用，不刷新', 'neko API', { timeOut: 10000 });
+            acmToast.error('更新失败（' + (shellErr ? shellErr.message + '；自救：' : '') + err.message + '），旧版 v' + ACM_VERSION + ' 继续用，不刷新', 'neko API', { timeOut: 10000 });
             btn.disabled = false; btn.textContent = oldText;
         } finally { globalThis.__ACM_HOT_BUSY__ = false; }
     };
@@ -853,7 +864,7 @@ function render() {
     root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
         const name = root.querySelector('#neko-f-name').value.trim();
         const url = root.querySelector('#neko-f-url').value.trim();
-        if (!name || !url) { toastr.warning('渠道名和 URL 都要填', 'neko API'); return; }
+        if (!name || !url) { acmToast.warning('渠道名和 URL 都要填', 'neko API'); return; }
         const key = root.querySelector('#neko-f-key').value.trim();
         if (key && s.schemes.some(x => x.key === key || (x.extraKeys || []).includes(key))) {
             if (!confirm('这个 key 已存在于其他方案（重复key），仍要保存？')) return;
@@ -869,14 +880,14 @@ function render() {
             lastUsedAt: 0, sources: ['新建'],
         };
         s.schemes.push(sc); selectedSchemeId = sc.id; save(); render();
-        toastr.success(`方案「${name}」已保存`, 'neko API');
+        acmToast.success(`方案「${name}」已保存`, 'neko API');
     });
     // .22 删重复模板绑定：后一份覆盖先一份且不切「新建」页，点模板必报错不填表
     root.querySelector('[data-act="snap-save"]')?.addEventListener('click', () => {
         if (!Array.isArray(s.snapshots)) s.snapshots = [];
         s.snapshots.unshift({ at: Date.now(), assignments: s.schemes.map(x => ({ id: x.id, name: x.name, group: x.group || '', fav: !!x.fav })) });
         s.snapshots = s.snapshots.slice(0, 50); save(); render();
-        toastr.success('分组快照已存', 'neko API');
+        acmToast.success('分组快照已存', 'neko API');
     });
     root.querySelectorAll('[data-snap]').forEach(b => b.onclick = () => {
         const sn = (s.snapshots || [])[+b.dataset.snap]; if (!sn) return;
@@ -884,7 +895,7 @@ function render() {
             const sc = s.schemes.find(x => x.id === a.id);
             if (sc) { sc.group = a.group; sc.fav = a.fav; }
         }
-        save(); render(); toastr.success('快照已恢复', 'neko API');
+        save(); render(); acmToast.success('快照已恢复', 'neko API');
     });
     root.querySelectorAll('[data-model-pick]').forEach(sel => {
         const sc = s.schemes.find(x => x.id === sel.dataset.modelPick); if (!sc) return;
@@ -904,7 +915,7 @@ function render() {
                 sc.health = await detectScheme(sc); save();
                 if (S().activeSchemeId === sc.id) syncNativeModelList(sc);
                 render(); flashModelFeedback(sc, sc.health);
-            } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★' : '☆'; } // 只星标原地变，不 render 不跳编辑/不关抽屉
+            } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★ 已收藏' : '☆ 收藏'; b.setAttribute('aria-pressed', String(!!sc.fav)); } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
                 card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input class="input" data-fk ${keyInputAttrs()} placeholder="填新密钥"><button class="btn primary" data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
                 if (!key) return;
@@ -912,7 +923,7 @@ function render() {
                     && !confirm('这个 key 已在其他方案里（重复key），仍要用？')) return;
                 if (sc.key && sc.key !== key) sc.extraKeys = [...new Set([...(sc.extraKeys || []), sc.key])];
                 sc.key = key.trim(); sc.keyHash = await hashValue(sc.key); sc.secretId = '';
-                save(); render(); toastr.success('新 key 已填，点应用生效', 'neko API');
+                save(); render(); acmToast.success('新 key 已填，点应用生效', 'neko API');
             }
             else if (act === 'del') {
                 if (confirm(`删除方案「${sc.name}」？旧数据备份还在，不删原生方案`)) {
