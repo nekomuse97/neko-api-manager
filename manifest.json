@@ -1,12 +1,12 @@
 {
-  "author": "nekomuse97",
-  "css": "style.css",
-  "description": "从0重写：夺舍原生API连接配置一级页面，方案=url+key+模型真切换(认哈希)，文件夹标签模块套模块，模型分类面板，旧数据只读迁移不丢。",
-  "display_name": "neko API 管理器",
-  "homePage": "https://github.com/nekomuse97/neko-api-manager",
-  "js": "index.js",
-  "loading_order": 50,
-  "optional": [],
-  "requires": [],
-  "version": "2.0.0-neko.33"
+    "author": "nekomuse97",
+    "css": "style.css",
+    "description": "从0重写：夺舍原生API连接配置一级页面，方案=url+key+模型真切换(认哈希)，文件夹标签模块套模块，模型分类面板，旧数据只读迁移不丢。",
+    "display_name": "neko API 管理器",
+    "homePage": "https://github.com/nekomuse97/neko-api-manager",
+    "js": "index.js",
+    "loading_order": 50,
+    "optional": [],
+    "requires": [],
+    "version": "2.0.0-neko.34"
 }

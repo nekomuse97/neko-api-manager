@@ -12,7 +12,7 @@ try {
     rotateSecret = m.rotateSecret || null;
 } catch (e) { /* 老版本无 rotateSecret，靠 writeSecret 激活 */ }
 
-export const ACM_VERSION = '2.0.0-neko.33';
+export const ACM_VERSION = '2.0.0-neko.34';
 // Duck Top5 toast 统一：成功✓/信息i/警告!/错误✕ 前缀不只靠颜色，默认可关自动消失；不改宿主 toastr 全局样式。
 const acmToast = (() => {
     const mark = { success: '✓ ', info: 'i ', warning: '! ', error: '✕ ' };
@@ -203,7 +203,11 @@ function S() {
     if (!s.moduleOpen || typeof s.moduleOpen !== 'object') s.moduleOpen = {};
     return s;
 }
-const save = () => saveSettingsDebounced();
+let __saveTimer = null;
+const save = () => { // 连点合并：停手1.2秒只调一次宿主全量保存，数据已即时写 extension_settings
+    if (__saveTimer) return;
+    __saveTimer = setTimeout(() => { __saveTimer = null; saveSettingsDebounced(); }, 1200);
+};
 
 // 迁移：旧插件 configs + 原生 connectionManager.profiles，只读不删。
 // 同名+同 url 合并，profile 的 preset 绑定优先（sir 在一级页面绑的）。
@@ -776,9 +780,9 @@ function render() {
     };
     syncConn();
     root.querySelector('[data-act="connect"]')?.addEventListener('click', e => {
-        const btn = e.currentTarget; btn.classList.add('neko-pressing'); btn.textContent = '连接中…';
+        const btn = e.currentTarget; if (btn.disabled) return; btn.disabled = true; btn.classList.add('neko-pressing'); btn.textContent = '连接中…'; // 狂按只连一轮、不叠轮询
         (document.querySelector('#api_button_openai') || document.querySelector('#api_button'))?.click();
-        let n = 0; const iv = scope ? scope.interval(() => { syncConn(); if (++n > 20) { scope.clearInterval(iv); btn.classList.remove('neko-pressing'); btn.textContent = '连接'; } }, 500) : null;
+        let n = 0; const iv = scope ? scope.interval(() => { syncConn(); if (++n > 20) { scope.clearInterval(iv); btn.disabled = false; btn.classList.remove('neko-pressing'); btn.textContent = '连接'; } }, 500) : null;
     });
     root.querySelector('[data-act="extra"]')?.addEventListener('click', () => document.querySelector('#customize_additional_parameters')?.click());
     root.querySelector('[data-act="autoconn"]')?.addEventListener('change', e => {
@@ -861,7 +865,8 @@ function render() {
             }).catch(() => { globalThis.__ACM_NEWVER__ = ''; });
     }
     root.querySelectorAll('[data-template]').forEach(el => el.onclick = () => { s.moduleOpen['tab:api']='new'; save(); render(); const n=document.querySelector('#neko-f-name'),u=document.querySelector('#neko-f-url'); if(n)n.value=el.dataset.tname; if(u)u.value=el.dataset.template; });
-    root.querySelector('[data-act="create"]')?.addEventListener('click', async () => {
+    root.querySelector('[data-act="create"]')?.addEventListener('click', async (e) => { const cBtn = e.currentTarget; if (cBtn.disabled) return; cBtn.disabled = true; try { await createOnce(); } finally { cBtn.disabled = false; } });
+    async function createOnce() {
         const name = root.querySelector('#neko-f-name').value.trim();
         const url = root.querySelector('#neko-f-url').value.trim();
         if (!name || !url) { acmToast.warning('渠道名和 URL 都要填', 'neko API'); return; }
@@ -881,11 +886,11 @@ function render() {
         };
         s.schemes.push(sc); selectedSchemeId = sc.id; save(); render();
         acmToast.success(`方案「${name}」已保存`, 'neko API');
-    });
+    }
     // .22 删重复模板绑定：后一份覆盖先一份且不切「新建」页，点模板必报错不填表
     root.querySelector('[data-act="snap-save"]')?.addEventListener('click', () => {
         if (!Array.isArray(s.snapshots)) s.snapshots = [];
-        s.snapshots.unshift({ at: Date.now(), assignments: s.schemes.map(x => ({ id: x.id, name: x.name, group: x.group || '', fav: !!x.fav })) });
+        const __assign = s.schemes.map(x => ({ id: x.id, name: x.name, group: x.group || '', fav: !!x.fav })); if (s.snapshots[0] && JSON.stringify(s.snapshots[0].assignments) === JSON.stringify(__assign)) { acmToast.info('分组没变，不重复存快照', 'neko API'); return; } s.snapshots.unshift({ at: Date.now(), assignments: s.schemes.map(x => ({ id: x.id, name: x.name, group: x.group || '', fav: !!x.fav })) });
         s.snapshots = s.snapshots.slice(0, 50); save(); render();
         acmToast.success('分组快照已存', 'neko API');
     });
@@ -911,12 +916,14 @@ function render() {
             const act = b.dataset.act;
             if (act === 'apply') applyScheme(sc);
             else if (act === 'detect') {
+                if (b.disabled) return; b.disabled = true;
                 b.textContent = '检测中…';
                 sc.health = await detectScheme(sc); save();
                 if (S().activeSchemeId === sc.id) syncNativeModelList(sc);
-                render(); flashModelFeedback(sc, sc.health);
+                b.disabled = false; render(); flashModelFeedback(sc, sc.health);
             } else if (act === 'fav') { sc.fav = !sc.fav; save(); b.textContent = sc.fav ? '★ 已收藏' : '☆ 收藏'; b.setAttribute('aria-pressed', String(!!sc.fav)); } // 只星标原地变，不 render 不跳编辑/不关抽屉
             else if (act === 'fillkey') {
+                if (card.querySelector('[data-fk]')) return; // 连点不叠表单
                 card.insertAdjacentHTML('beforeend',`<div class="neko-form"><input class="input" data-fk ${keyInputAttrs()} placeholder="填新密钥"><button class="btn primary" data-fks>保存</button></div>`); const key = await new Promise(r=>card.querySelector('[data-fks]').onclick=()=>r(card.querySelector('[data-fk]').value));
                 if (!key) return;
                 if (s.schemes.some(x => x.id !== sc.id && (x.key === key || (x.extraKeys || []).includes(key)))
@@ -930,6 +937,7 @@ function render() {
                     s.schemes = s.schemes.filter(x => x.id !== sc.id); save(); render();
                 }
             } else if (act === 'edit') {
+                if (card.querySelector('.neko-edit-form')) return; // 连点不叠表单
                 card.insertAdjacentHTML('beforeend', `<div class="neko-form neko-edit-form">
                     <input class="input" data-e="url" value="${esc(sc.url)}" placeholder="地址">
                     <input class="input" data-e="key" ${keyInputAttrs()} placeholder="密钥（留空不改）">
@@ -937,7 +945,7 @@ function render() {
                     <div class="btn-row"><button class="btn primary" data-e="save">保存</button><button class="btn" data-e="cancel">取消</button></div></div>`);
                 const form = card.querySelector('.neko-edit-form');
                 form.querySelector('[data-e="cancel"]').onclick = () => form.remove();
-                form.querySelector('[data-e="save"]').onclick = async () => {
+                form.querySelector('[data-e="save"]').onclick = async (ev) => { if (ev.currentTarget.disabled) return; ev.currentTarget.disabled = true;
                     sc.url = form.querySelector('[data-e="url"]').value.trim();
                     const key = form.querySelector('[data-e="key"]').value.trim();
                     if (key) { sc.key = key; sc.keyHash = await hashValue(key); sc.secretId = ''; }
